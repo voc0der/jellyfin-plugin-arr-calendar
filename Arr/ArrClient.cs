@@ -103,8 +103,6 @@ public sealed class ArrClient : IArrClient
             // so a container that moves stays unreachable until Jellyfin restarts.
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
 
-            // Self-signed certificates are accepted on private and loopback IP addresses only;
-            // host names are always verified. See LocalAddress.
             SslOptions = new SslClientAuthenticationOptions
             {
                 RemoteCertificateValidationCallback = LocalAddress.ValidateCertificate
@@ -260,7 +258,7 @@ public sealed class ArrClient : IArrClient
         {
             throw new ArrConnectionException(name + " did not answer within " + Seconds(timeout) + ".", ex);
         }
-        catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
+        catch (HttpRequestException ex) when (!LocalAddress.AllowUntrustedCertificates && ex.InnerException is AuthenticationException)
         {
             throw new ArrConnectionException(name + "'s HTTPS certificate is not trusted by the Jellyfin server. Self-signed certificates are accepted only when the address is a private IP, such as https://192.168.1.20.", ex);
         }

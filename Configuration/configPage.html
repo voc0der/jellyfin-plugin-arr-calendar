@@ -32,8 +32,10 @@
                             <input id="txtSonarrUrl" type="url" is="emby-input" placeholder="http://sonarr:8989" autocomplete="off" />
                             <div class="fieldDescription">
                                 Sonarr as the Jellyfin server reaches it, including any URL base. Leave empty to show
-                                no episodes. HTTPS certificates are verified, except on private and loopback addresses
-                                (for example https://192.168.1.20:8989), where self-signed certificates are accepted.
+                                no episodes. By default, the plugin accepts untrusted HTTPS certificates only on
+                                private, loopback or link-local IP addresses (for example https://192.168.1.20:8989).
+                                To allow them for any Sonarr or Radarr address, set
+                                <code>JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES=true</code> on the Jellyfin server.
                             </div>
                         </div>
                         <div class="inputContainer">
