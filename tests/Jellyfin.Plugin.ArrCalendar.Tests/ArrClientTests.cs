@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -184,8 +185,24 @@ public class ArrClientTests
     }
 }
 
-public class LocalAddressTests
+[CollectionDefinition("Certificate environment", DisableParallelization = true)]
+public class CertificateEnvironmentCollection
 {
+}
+
+[Collection("Certificate environment")]
+public class LocalAddressTests : IDisposable
+{
+    private const string AllowUntrustedVariable = "JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES";
+    private readonly string? _previousSetting = Environment.GetEnvironmentVariable(AllowUntrustedVariable);
+
+    public LocalAddressTests()
+    {
+        Environment.SetEnvironmentVariable(AllowUntrustedVariable, null);
+    }
+
+    public void Dispose() => Environment.SetEnvironmentVariable(AllowUntrustedVariable, _previousSetting);
+
     // The same table as Torrent Throttle's, so both plugins treat an address the same way.
     [Theory]
     [InlineData("https://172.30.12.103/", true)]
@@ -243,9 +260,14 @@ public class LocalAddressTests
         Assert.True(LocalAddress.ValidateCertificate(new object(), null, null, SslPolicyErrors.None));
     }
 
-    [Fact]
-    public async Task SelfSignedCertificateIsAcceptedOnAPrivateAddress()
+    [Theory]
+    [InlineData("127.0.0.1", null)]
+    [InlineData("127.0.0.1", "false")]
+    [InlineData("localhost", "true")]
+    [InlineData("localhost", "TrUe")]
+    public async Task SelfSignedCertificateIsAcceptedForAllowedAddress(string host, string? setting)
     {
+        Environment.SetEnvironmentVariable(AllowUntrustedVariable, setting);
         using var certificate = CreateSelfSignedCertificate();
         var (listener, port) = Listen();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -255,7 +277,7 @@ public class LocalAddressTests
             using var http = ArrClient.CreateHttpClient();
             var client = new ArrClient(http, new ListLogger<ArrClient>());
             var status = await client.GetJsonAsync(
-                ArrConnection.Create(ArrKind.Sonarr, $"https://127.0.0.1:{port}", "key"),
+                ArrConnection.Create(ArrKind.Sonarr, $"https://{host}:{port}", "key"),
                 "system/status",
                 null,
                 TimeSpan.FromSeconds(5),
@@ -269,9 +291,13 @@ public class LocalAddressTests
         }
     }
 
-    [Fact]
-    public async Task SelfSignedCertificateIsRejectedForAHostName()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("false")]
+    [InlineData("1")]
+    public async Task SelfSignedCertificateIsRejectedForAHostNameWithoutOptIn(string? setting)
     {
+        Environment.SetEnvironmentVariable(AllowUntrustedVariable, setting);
         using var certificate = CreateSelfSignedCertificate();
         var (listener, port) = Listen();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -293,6 +319,21 @@ public class LocalAddressTests
             listener.Stop();
             await server;
         }
+    }
+
+    [Fact]
+    public async Task TlsHandshakeFailureWithOptInIsReportedAsAConnectionFailure()
+    {
+        Environment.SetEnvironmentVariable(AllowUntrustedVariable, "true");
+        var failure = new HttpRequestException("TLS handshake failed", new AuthenticationException());
+        using var http = new HttpClient(new StubHandler(_ => throw failure));
+        var client = new ArrClient(http, new ListLogger<ArrClient>());
+        var connection = ArrConnection.Create(ArrKind.Radarr, "https://radarr.example.net", "key");
+
+        var error = await Assert.ThrowsAsync<ArrConnectionException>(() => client.GetJsonAsync(
+            connection, "system/status", null, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal("Radarr could not be reached at https://radarr.example.net.", error.Message);
+        Assert.Same(failure, error.InnerException);
     }
 
     private static (TcpListener Listener, int Port) Listen()
@@ -336,7 +377,7 @@ public class LocalAddressTests
             var response = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
             await tls.WriteAsync(Encoding.ASCII.GetBytes(response), cancellationToken);
         }
-        catch (Exception ex) when (ex is IOException or System.Security.Authentication.AuthenticationException or OperationCanceledException or SocketException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or AuthenticationException or OperationCanceledException or SocketException or ObjectDisposedException)
         {
             // The rejecting client aborts the handshake; the test asserts on the client side.
         }

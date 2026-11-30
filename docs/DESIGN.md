@@ -64,11 +64,11 @@ not JSON means something in front of the service answered, such as a login page,
 rather than relayed. Error messages are this plugin's own wording; an upstream error body is never
 read into one.
 
-HTTPS certificates are verified, except on private, loopback and link-local IP addresses, where
-self-signed certificates are normal. Host names are always verified. This is Torrent Throttle's
-rule, and `tests` carries the same address table. The handler is shared by Sonarr and Radarr, so
-`LocalAddress.ValidateCertificate` decides per connection, from the host the connection was opened
-for (`SslStream.TargetHostName`).
+Sonarr and Radarr share an HTTPS handler. Its TLS callback, `LocalAddress.ValidateCertificate`,
+accepts untrusted certificates for either service when the Jellyfin process environment variable
+`JELLYFIN_ALLOW_UNTRUSTED_CERTIFICATES` equals `true` (case-insensitive). With any other value
+or with the variable unset, the callback accepts an untrusted certificate only if the URL's host
+(`SslStream.TargetHostName`) is a private, loopback or link-local IP literal.
 
 ### The calendar answer
 
