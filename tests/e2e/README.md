@@ -7,8 +7,8 @@ throwaway containers.
 It checks where Calendar sits in each display mode, on its own and under Seerr Integration's
 Requests entry, with a mouse and on a touch screen; the month and week views and which one opens;
 paging, download progress and the wording that leaves the method unsaid; grouped seasons and
-details; time zones and phones; the settings page; and that nothing about Sonarr or Radarr
-reaches the browser.
+details; time zones and phones, including the side menu a phone keeps on the Calendar; the
+settings page; and that nothing about Sonarr or Radarr reaches the browser.
 
 ## Running
 

@@ -36,6 +36,20 @@ test.afterEach(() => {
 const column = (page, offset) => page.locator(`.acal-col[data-day="${utcDay(offset)}"]`);
 const cell = (page, offset) => page.locator(`.acal-day[data-day="${utcDay(offset)}"]`);
 
+// The app bar a phone gets on Home: the menu button and the action buttons on one row, with none
+// of the wide screen's links and no Calendar link.
+async function expectPhoneAppBar(page) {
+    const appBar = page.locator('.MuiAppBar-root');
+    await expect(appBar.locator('button[aria-label="Open Menu"]')).toBeVisible();
+    await expect(appBar.locator('a[href="#/home?tab=1"]')).toHaveCount(0);
+    await expect(appBar.locator('[data-arr-calendar-nav]')).toHaveCount(0);
+    await expect.poll(() => appBar.locator('.MuiToolbar-root').first().evaluate(toolbar => {
+        const boxes = Array.from(toolbar.children).map(child => child.getBoundingClientRect());
+        return toolbar.scrollWidth <= toolbar.clientWidth
+            && Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom));
+    })).toBe(true);
+}
+
 // Calls this plugin's API from the page, as the signed-in user.
 function fromPage(page, path, query) {
     return page.evaluate(async ({ path, query }) => {
@@ -102,7 +116,39 @@ test('Calendar sits after Favorites in the Modern phone menu', async ({ browser 
         await entry.click();
         await expect(page).toHaveURL(/#\/calendar$/);
         await expect(page.locator('#arrCalendarPage')).toBeVisible();
-        await expect(page.locator('.MuiDrawer-root .MuiBackdrop-root')).toHaveCount(0);
+        // The Calendar keeps the menu, closed, and it stays closed.
+        const menu = page.locator('.MuiDrawer-root .MuiDrawer-paper');
+        await expect(menu).toBeHidden();
+        await page.waitForTimeout(1000);
+        await expect(menu).toBeHidden();
+    } finally {
+        await context.close();
+    }
+});
+
+test('on a phone the Calendar keeps the side menu, as Home does', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true, timezoneId: 'UTC' });
+    const page = await context.newPage();
+    try {
+        await signIn(page, stack().users.alice);
+        await openCalendar(page);
+        await expectPhoneAppBar(page);
+        await page.locator('.MuiAppBar-root button[aria-label="Open Menu"]').click();
+        const entry = page.locator('.MuiDrawer-root [data-arr-calendar-nav="menu"]');
+        await expect(entry).toBeVisible();
+        await expect(entry.locator('a')).toHaveClass(/Mui-selected/);
+
+        // A reload, like a link straight to the Calendar, draws the layout before this plugin's
+        // script runs.
+        await page.reload();
+        await expect(page.locator('#arrCalendarPage')).toBeVisible();
+        await expectPhoneAppBar(page);
+
+        // On its side the phone is past the breakpoint and gets the app bar links, Calendar included.
+        await page.setViewportSize({ width: 915, height: 412 });
+        await expect(page.locator('.MuiAppBar-root [data-arr-calendar-nav="appbar"]')).toBeVisible();
+        await page.setViewportSize({ width: 412, height: 860 });
+        await expectPhoneAppBar(page);
     } finally {
         await context.close();
     }
@@ -630,6 +676,28 @@ test.describe('with Seerr Integration installed', () => {
             expect(await entry.evaluate(node => node.previousElementSibling.getAttribute('data-seerr-integration-nav'))).toBe('drawer');
         } finally {
             await legacy.close();
+        }
+    });
+
+    test('on a phone the Calendar keeps the side menu, and Requests gets no Calendar link', async ({ browser }) => {
+        const context = await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true, timezoneId: 'UTC' });
+        const page = await context.newPage();
+        try {
+            await signIn(page, stack().users.alice);
+            await openCalendar(page);
+            await expectPhoneAppBar(page);
+            await page.locator('.MuiAppBar-root button[aria-label="Open Menu"]').click();
+            const entry = page.locator('.MuiDrawer-root [data-arr-calendar-nav="menu"]');
+            await expect(entry).toBeVisible();
+            expect(await entry.evaluate(node => node.previousElementSibling.getAttribute('data-seerr-integration-nav'))).toBe('menu');
+
+            // Whatever Requests' own app bar holds on a phone, Calendar adds nothing to it.
+            await page.locator('.MuiDrawer-root [data-seerr-integration-nav="menu"] a').click();
+            await expect(page.locator('#seerrIntegrationPage')).toBeVisible();
+            await page.waitForTimeout(1000);
+            await expect(page.locator('.MuiAppBar-root [data-arr-calendar-nav]')).toHaveCount(0);
+        } finally {
+            await context.close();
         }
     });
 
