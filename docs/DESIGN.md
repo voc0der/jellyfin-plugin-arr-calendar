@@ -123,6 +123,19 @@ it as its own entry, right after Requests.
 "Can hover" is `matchMedia('(hover: hover) and (pointer: fine)')`, re-checked when it changes, so a
 tablet that gains a mouse moves Calendar under Requests.
 
+Below Material UI's md breakpoint (900px) the Modern layout gives a phone its menu button and side
+menu only on routes in Jellyfin Web's own list. Anywhere else it shows the wide screen's app bar
+links, which do not fit a phone. `#/calendar` is not on that list, so the page puts it there: it
+finds the route objects Jellyfin Web exports as `ASYNC_USER_ROUTES` in its webpack module registry
+(by that name, through `self.webpackChunk`, never by module id) and gives the first one a `path`
+that reads as `calendar` while the Calendar is open and as its own the rest of the time. Jellyfin
+Web's router copied its paths when it was built, so only the layout's check sees the difference.
+A reload or a link straight to the Calendar draws the layout before the script runs, so the page
+then replaces the history entry with a new key and raises `popstate`, which makes React Router
+draw the same route again. Nothing is patched on disk. It depends on how Jellyfin Web is built,
+though: if the registry or the export is not there, nothing changes and a phone keeps the app bar
+links on the Calendar. Calendar is never added to those links below the breakpoint, on any route.
+
 The app bar menu lives on `<body>`, positioned under the Requests link when it opens, so nothing in
 the app bar can clip it. It opens on hover and focus, Arrow Down moves into it, Escape closes it
 and returns focus, and moving from Requests into it keeps it open. In the drawers the Calendar

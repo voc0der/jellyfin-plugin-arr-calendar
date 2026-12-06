@@ -39,6 +39,9 @@
     // A phone on its side is wider than the compact layout, but short, with a touch screen.
     const SIDEWAYS_PHONE_QUERY = '(pointer: coarse) and (max-height: 50em)';
     const HOVER_QUERY = '(hover: hover) and (pointer: fine)';
+    // Material UI's md breakpoint: below it Jellyfin Web's Modern layout has a phone menu rather
+    // than app bar links.
+    const WIDE_QUERY = '(min-width: 900px)';
 
     function readVersion() {
         const script = document.currentScript;
@@ -1138,7 +1141,23 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
     // UI classes and follows the theme. With Requests there and a pointer that hovers, Calendar
     // becomes a small menu under Requests instead.
     function ensureAppBarEntry(active, hover) {
-        const favorites = document.querySelector('.MuiAppBar-root a[href="#/home?tab=1"]');
+        let favorites = document.querySelector('.MuiAppBar-root a[href="#/home?tab=1"]');
+        if (favorites && !matches(WIDE_QUERY)) {
+            // A phone only gets these links on a route Jellyfin Web has no phone menu for, and
+            // they already overflow it, so nothing is added to them. On the Calendar's own route
+            // the layout is drawn again to pick up the phone menu (see installPhoneMenuRoute).
+            const stale = favorites.parentNode.querySelector('[' + NAV_ATTR + '="appbar"]');
+            if (stale) {
+                stale.remove();
+            }
+
+            if (active) {
+                redrawLayout();
+            }
+
+            favorites = null;
+        }
+
         if (!favorites) {
             setNestedClass('appbar', false);
             closeFlyout(true);
@@ -1234,9 +1253,14 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
                 setLastTextNode(link, 'Calendar');
             }
 
-            // The clone has none of React's handlers, so close the menu the way a click outside
-            // it would.
+            // Jellyfin Web closes the menu on any click inside it, the clone's included, from a
+            // wrapper around its items. Without one, close it the way a click outside it would.
+            // Doing both would open it again now that the Calendar keeps the menu.
             link.addEventListener('click', function () {
+                if (link.closest('.MuiDrawer-paper [role="presentation"]')) {
+                    return;
+                }
+
                 const root = link.closest('.MuiDrawer-root');
                 const backdrop = root && root.querySelector('.MuiBackdrop-root');
                 if (backdrop) {
@@ -1371,6 +1395,85 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
                 closeFlyout(true);
             }
         });
+    }
+
+    // Jellyfin Web's Modern layout gives a phone its menu button and side menu only on routes in
+    // its own list, which #/calendar is not, so there a phone got the wide screen's app bar links
+    // instead, more than fit. The list holds the route objects Jellyfin Web exports as
+    // ASYNC_USER_ROUTES, found by that name in its webpack module registry, so the first of them is
+    // given a path that reads as the Calendar's while the Calendar is open and as its own the rest
+    // of the time. Jellyfin Web's router copied every path when it was built, so nothing else sees
+    // the difference. Nothing is patched on disk, and if anything is not where it is expected
+    // nothing changes: a phone keeps the app bar links there, without a Calendar link.
+    let phoneMenuRoute = false;
+
+    function installPhoneMenuRoute() {
+        const chunks = window.webpackChunk;
+        if (!chunks || typeof chunks.push !== 'function') {
+            return;
+        }
+
+        try {
+            // A chunk that brings a runtime callback is handed webpack's require.
+            let webpackRequire = null;
+            chunks.push([['arr-calendar-phone-menu'], {}, function (required) { webpackRequire = required; }]);
+            if (!webpackRequire || !webpackRequire.m) {
+                return;
+            }
+
+            const lists = [];
+            Object.keys(webpackRequire.m).forEach(function (id) {
+                if (!/ASYNC_USER_ROUTES\s*:/.test(Function.prototype.toString.call(webpackRequire.m[id]))) {
+                    return;
+                }
+
+                try {
+                    const list = webpackRequire(id).ASYNC_USER_ROUTES;
+                    if (Array.isArray(list) && lists.indexOf(list) === -1) {
+                        lists.push(list);
+                    }
+                } catch (e) {
+                    // A module that cannot load now is not one the layout has used.
+                }
+            });
+
+            lists.forEach(function (list) {
+                const route = list[0];
+                const descriptor = route && Object.getOwnPropertyDescriptor(route, 'path');
+                if (!descriptor || !descriptor.configurable) {
+                    return;
+                }
+
+                // Seerr Integration does the same for #/requests, so each defers to what was there.
+                let value = descriptor.value;
+                const read = descriptor.get || function () { return value; };
+                const write = descriptor.set || function (next) { value = next; };
+                Object.defineProperty(route, 'path', {
+                    configurable: true,
+                    enumerable: descriptor.enumerable,
+                    get: function () { return parseRoute(window.location.hash) ? ROUTE.slice(1) : read.call(this); },
+                    set: function (next) { write.call(this, next); }
+                });
+                phoneMenuRoute = true;
+            });
+        } catch (e) {
+            console.warn('Arr Calendar: phones keep the app bar links on the Calendar', e);
+        }
+    }
+
+    // Jellyfin Web picks the phone menu or the app bar links when it draws the layout, which a
+    // reload or a link straight to the Calendar does before this script runs. A history entry with
+    // a new key makes React Router draw the same route again, in place. Once per address.
+    let redrawnFor = null;
+    function redrawLayout() {
+        if (!phoneMenuRoute || redrawnFor === window.location.hash) {
+            return;
+        }
+
+        redrawnFor = window.location.hash;
+        const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+        window.history.replaceState(Object.assign({}, state, { key: Math.random().toString(36).slice(2, 10) }), '', window.location.href);
+        window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
     }
 
     function ensureNav() {
@@ -2376,15 +2479,18 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
             }
         });
         if (window.matchMedia) {
-            const hoverQuery = window.matchMedia(HOVER_QUERY);
             const onChange = function () { queueNav(); };
-            if (typeof hoverQuery.addEventListener === 'function') {
-                hoverQuery.addEventListener('change', onChange);
-            } else if (typeof hoverQuery.addListener === 'function') {
-                hoverQuery.addListener(onChange);
-            }
+            [HOVER_QUERY, WIDE_QUERY].forEach(function (query) {
+                const list = window.matchMedia(query);
+                if (typeof list.addEventListener === 'function') {
+                    list.addEventListener('change', onChange);
+                } else if (typeof list.addListener === 'function') {
+                    list.addListener(onChange);
+                }
+            });
         }
 
+        installPhoneMenuRoute();
         new MutationObserver(queueNav).observe(document.body, { childList: true, subtree: true });
         // Another page shown by Jellyfin always wins over this one.
         document.addEventListener('viewshow', function (event) {
