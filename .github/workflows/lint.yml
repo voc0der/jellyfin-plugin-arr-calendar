@@ -23,6 +23,7 @@ jobs:
         Configuration/configPage.html
       format-projects: tests/Jellyfin.Plugin.ArrCalendar.Tests/Jellyfin.Plugin.ArrCalendar.Tests.csproj
       test-projects: tests/Jellyfin.Plugin.ArrCalendar.Tests/Jellyfin.Plugin.ArrCalendar.Tests.csproj
+      coverage-minimum: 95
       node-tests: tests/web/
       page-scripts: |
         Web/arr-calendar.js
