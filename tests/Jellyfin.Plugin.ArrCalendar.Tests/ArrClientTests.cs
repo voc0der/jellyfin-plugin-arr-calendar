@@ -119,6 +119,38 @@ public class ArrClientTests
         Assert.Contains("did not answer within 1 second.", error.Message, StringComparison.Ordinal);
     }
 
+    // A real socket, because the exception a broken-off body raises comes from the content
+    // stream of the real handler: HttpIOException, an IOException, not an HttpRequestException.
+    [Fact]
+    public async Task GetJsonAsync_ReportsAnAnswerThatBreaksOffAsAConnectionError()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptSocketAsync();
+            await socket.ReceiveAsync(new byte[4096]);
+            await socket.SendAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n[{\"id\":1"));
+            socket.Shutdown(SocketShutdown.Both);
+        });
+        try
+        {
+            var client = new ArrClient(new HttpClient(), new ListLogger<ArrClient>());
+
+            var error = await Assert.ThrowsAsync<ArrConnectionException>(
+                () => client.GetJsonAsync(Sonarr("http://127.0.0.1:" + port), "calendar", null, Timeout, CancellationToken.None));
+
+            Assert.Equal("Sonarr stopped answering part way through.", error.Message);
+            await server;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
     [Fact]
     public async Task GetJsonAsync_LetsTheCallersCancellationThrough()
     {
