@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-arr-calendar/main/icon.png",
     "versions": [
       {
+        "version": "1.0.0.6",
+        "changelog": "## What's Changed\n\n- test(coverage): cover the controller's refusals, partial replies and support types, and hold 98.5% (86768ea)\n- refactor(browser): search for the injector over a list of assemblies (a4170fd)\n- fix(arr): report a reply that breaks off part way as a connection error (19b8124)\n- ci(lint): fail below 95% line coverage (#17) (8901b4c)\n- chore(deps): update dependency microsoft.net.test.sdk to 18.13.0 (#16) (f25ef99)\n- chore(deps): pin dependencies (#15) (a709051)\n- refactor(ci): use the shared plugin workflows from jellyfin-plugins (#14) (4bae19f)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-arr-calendar/compare/1.0.0.5...1.0.0.6\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-arr-calendar/releases/download/1.0.0.6/Arr_Calendar_1.0.0.6.zip",
+        "checksum": "b97187373fe42e1334c3cee90ebe2c74",
+        "timestamp": "2026-12-15T12:49:08Z"
+      },
+      {
         "version": "1.0.0.5",
         "changelog": "## What's Changed\n\n- fix(nav): keep the phone side menu on the Calendar (8a9a770)\n- chore(deps): update renovatebot/github-action action to v48 (06ff917)\n- chore(deps): update all non-major dependencies (4869457)\n- docs(readme): shorten badge labels so the badges fit on one line (51744a3)\n- docs(readme): restyle badges as flat-square with logos (e24799b)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-arr-calendar/compare/1.0.0.4...1.0.0.5\n",
         "targetAbi": "12.0.0.0",
