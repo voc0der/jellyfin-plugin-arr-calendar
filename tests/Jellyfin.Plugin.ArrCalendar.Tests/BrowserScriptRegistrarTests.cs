@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.ArrCalendar;
 using Jellyfin.Plugin.ArrCalendar.Browser;
 using Jellyfin.Plugin.ArrCalendar.Configuration;
 using Microsoft.Extensions.Logging;
@@ -168,6 +169,77 @@ public class BrowserScriptRegistrarTests
         await registrar.StopAsync(CancellationToken.None);
         plugin.UpdateConfiguration(new PluginConfiguration { Enabled = true });
         Assert.Equal(1, injector.RegisterCalls);
+    }
+
+    // Jellyfin can start hosted services before the plugin instance exists.
+    [Fact]
+    public async Task StartAsync_WithoutThePluginLoaded_LeavesTheInjectorAlone()
+    {
+        var previous = Plugin.Instance;
+        typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, null);
+        try
+        {
+            var injector = new CountingInjector();
+            var registrar = injector.CreateRegistrar(new ListLogger<BrowserScriptRegistrar>());
+
+            await registrar.StartAsync(CancellationToken.None);
+            await registrar.StopAsync(CancellationToken.None);
+
+            Assert.Equal(0, injector.RegisterCalls);
+            Assert.Equal(LoaderRegistrationState.Pending, registrar.State);
+        }
+        finally
+        {
+            typeof(Plugin).GetProperty(nameof(Plugin.Instance))!.SetValue(null, previous);
+        }
+    }
+
+    // The registrar runs inside the settings save's ConfigurationChanged event, so anything
+    // that escaped it would fail the save. A broken log sink is one way for that to happen.
+    [Fact]
+    public async Task SettingsSave_SucceedsWhenRegisteringThrowsUnexpectedly()
+    {
+        var plugin = PluginTestHost.WithConfiguration(new PluginConfiguration { Enabled = false });
+        var injector = new CountingInjector();
+        var logger = new InformationThrowingLogger();
+        var registrar = injector.CreateRegistrar(logger);
+        await registrar.StartAsync(CancellationToken.None);
+
+        var error = Record.Exception(() => plugin.UpdateConfiguration(new PluginConfiguration { Enabled = true }));
+
+        Assert.Null(error);
+        Assert.Equal(1, injector.RegisterCalls);
+        Assert.IsType<InvalidOperationException>(Assert.Single(logger.Errors));
+        await registrar.StopAsync(CancellationToken.None);
+    }
+
+    private sealed class InformationThrowingLogger : ILogger<BrowserScriptRegistrar>
+    {
+        public List<Exception?> Errors { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information)
+            {
+                throw new InvalidOperationException("log sink unavailable");
+            }
+
+            if (logLevel == LogLevel.Error)
+            {
+                Errors.Add(exception);
+            }
+        }
     }
 
     [Fact]

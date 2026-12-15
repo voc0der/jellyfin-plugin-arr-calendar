@@ -95,6 +95,91 @@ public class ArrClientTests
         Assert.Contains("more data than the calendar accepts", error.Message, StringComparison.Ordinal);
     }
 
+    // Without a Content-Length the bound can only be enforced while reading.
+    [Fact]
+    public async Task GetJsonAsync_RefusesAnAnswerWithoutALengthThatGrowsPastTheBound()
+    {
+        var (client, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new EndlessSpaces()) { Headers = { ContentType = new("application/json") } }
+        });
+
+        var error = await Assert.ThrowsAsync<ArrApiException>(() => client.GetJsonAsync(Sonarr(), "calendar", null, Timeout, CancellationToken.None));
+        Assert.Contains("more data than the calendar accepts", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GetJsonAsync_AnAnswerThatStallsPartWayHitsTheTimeout()
+    {
+        var (client, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new StallingStream()) { Headers = { ContentType = new("application/json") } }
+        });
+
+        var error = await Assert.ThrowsAsync<ArrConnectionException>(() => client.GetJsonAsync(Sonarr(), "calendar", null, TimeSpan.FromMilliseconds(100), CancellationToken.None));
+        Assert.Equal("Sonarr did not answer within 1 second.", error.Message);
+    }
+
+    private sealed class EndlessSpaces : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Array.Fill(buffer, (byte)' ', offset, count);
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class StallingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task GetJsonAsync_ReportsAnUnreachableServiceWithItsAddressButNotItsKey()
     {
@@ -117,6 +202,38 @@ public class ArrClientTests
 
         var error = await Assert.ThrowsAsync<ArrConnectionException>(() => client.GetJsonAsync(Sonarr(), "calendar", null, TimeSpan.FromMilliseconds(100), CancellationToken.None));
         Assert.Contains("did not answer within 1 second.", error.Message, StringComparison.Ordinal);
+    }
+
+    // A real socket, because the exception a broken-off body raises comes from the content
+    // stream of the real handler: HttpIOException, an IOException, not an HttpRequestException.
+    [Fact]
+    public async Task GetJsonAsync_ReportsAnAnswerThatBreaksOffAsAConnectionError()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptSocketAsync();
+            await socket.ReceiveAsync(new byte[4096]);
+            await socket.SendAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n[{\"id\":1"));
+            socket.Shutdown(SocketShutdown.Both);
+        });
+        try
+        {
+            var client = new ArrClient(new HttpClient(), new ListLogger<ArrClient>());
+
+            var error = await Assert.ThrowsAsync<ArrConnectionException>(
+                () => client.GetJsonAsync(Sonarr("http://127.0.0.1:" + port), "calendar", null, Timeout, CancellationToken.None));
+
+            Assert.Equal("Sonarr stopped answering part way through.", error.Message);
+            await server;
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     [Fact]

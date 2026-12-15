@@ -236,8 +236,10 @@ public sealed class ArrClient : IArrClient
         {
             throw new ArrConnectionException(name + " did not answer within " + Seconds(timeout) + ".", ex);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
+            // A connection that drops mid-body surfaces from the content stream as an
+            // IOException (HttpIOException), not as an HttpRequestException.
             throw new ArrConnectionException(name + " stopped answering part way through.", ex);
         }
     }

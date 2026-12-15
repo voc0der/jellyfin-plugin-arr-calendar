@@ -319,9 +319,60 @@ public class ArrCalendarControllerTests
     [InlineData("episode", 5, null, null, -1, 1)]
     [InlineData("movie", null, null, null, null, null)]
     [InlineData("movie", 76177, null, null, null, null)]
+    [InlineData("movie", null, null, "tt", null, null)]
+    [InlineData("movie", null, null, "", null, null)]
+    [InlineData("movie", null, null, "ttx1234", null, null)]
+    [InlineData("movie", null, null, "tt12345678901", null, null)]
+    [InlineData("movie", null, null, "tt12345a", null, null)]
     public async Task GetLibraryItem_RefusesMalformedLookups(string? kind, int? tvdb, int? tmdb, string? imdb, int? season, int? episode)
     {
         Assert.Equal("InvalidLookup", Error(await Create().Controller.GetLibraryItem(kind, tvdb, tmdb, imdb, season, episode), 400).Error);
+    }
+
+    [Fact]
+    public async Task GetLibraryItem_IsRefusedWhileTheCalendarIsOff()
+    {
+        var configuration = Configured();
+        configuration.Enabled = false;
+
+        Assert.Equal("CalendarDisabled", Error(await Create(configuration).Controller.GetLibraryItem("movie", null, 1, null, null, null), 403).Error);
+    }
+
+    [Fact]
+    public async Task GetLibraryItem_IsRateLimitedPerUser()
+    {
+        using var limiter = new ArrCalendarRateLimiter(10, 1, 10, 10, TimeSpan.FromMinutes(1));
+        var rig = Create(limiter: limiter);
+
+        await rig.Controller.GetLibraryItem("movie", null, 1, null, null, null);
+        var second = await rig.Controller.GetLibraryItem("movie", null, 1, null, null, null);
+
+        Assert.Equal(429, Assert.IsType<ObjectResult>(second.Result, exactMatch: false).StatusCode);
+    }
+
+    // Artwork is decoration: a service that cannot serve it means no poster, not an error page.
+    [Fact]
+    public async Task GetImage_AnswersNotFoundWhenTheServiceFails()
+    {
+        var rig = Create();
+        rig.Client.Image = (_, _) => throw new ArrConnectionException("Sonarr could not be reached at http://sonarr:8989.", null);
+
+        Assert.IsType<NotFoundResult>(await rig.Controller.GetImage("sonarr", 2, "poster", null, rig.Signer.Sign(ArrKind.Sonarr, 2), CancellationToken.None));
+    }
+
+    // Seerr Integration is another plugin, read by reflection; whatever its settings object
+    // does, the Calendar only loses the hint about the Requests page.
+    [Fact]
+    public void GetRegistration_TreatsUnreadableSeerrSettingsAsUnknown()
+    {
+        var seerr = new LocalPlugin("/plugins/seerr-integration", true, new PluginManifest()) { Instance = SeerrLike(new ThrowingSeerrLikeConfiguration()) };
+
+        Assert.Null(ArrCalendarController.IsSeerrRequestsPageOn(seerr));
+    }
+
+    public sealed class ThrowingSeerrLikeConfiguration : BasePluginConfiguration
+    {
+        public bool Enabled => throw new InvalidOperationException("settings unreadable");
     }
 
     [Fact]
@@ -420,6 +471,53 @@ public class ArrCalendarControllerTests
 
         Assert.False(result.Ok);
         Assert.Equal("That address answered, but not as Sonarr.", result.Message);
+    }
+
+    // Whatever answers at the typed address is untrusted: its name and version are only
+    // repeated when they look like a plain name and version.
+    [Theory]
+    [InlineData("")]
+    [InlineData("1Lidarr")]
+    [InlineData("Lidarr-Next")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
+    public async Task TestConnection_DoesNotEchoAnAppNameThatIsNotAPlainName(string appName)
+    {
+        var rig = Create(new PluginConfiguration());
+        rig.Client.Json["sonarr:system/status"] = _ => JsonSerializer.Deserialize<JsonElement>(JsonSerializer.Serialize(new { appName, version = "1.0" }));
+
+        var result = (await rig.Controller.TestConnection(new TestConnectionRequest { Source = "sonarr", Url = "http://sonarr:8989", ApiKey = SonarrKey }, CancellationToken.None)).Value!;
+
+        Assert.Equal("That address answered, but not as Sonarr.", result.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("v4.0.1")]
+    [InlineData("4.0 beta")]
+    [InlineData("4.0.1<b>")]
+    [InlineData("1234567890123456789012345678901234567890123")]
+    public async Task TestConnection_LeavesOutAVersionThatIsNotAPlainVersion(string version)
+    {
+        var rig = Create(new PluginConfiguration());
+        rig.Client.Json["sonarr:system/status"] = _ => JsonSerializer.Deserialize<JsonElement>(JsonSerializer.Serialize(new { appName = "Sonarr", version }));
+
+        var result = (await rig.Controller.TestConnection(new TestConnectionRequest { Source = "sonarr", Url = "http://sonarr:8989", ApiKey = SonarrKey }, CancellationToken.None)).Value!;
+
+        Assert.True(result.Ok);
+        Assert.Null(result.Version);
+        Assert.Equal("Connected to Sonarr.", result.Message);
+    }
+
+    [Fact]
+    public async Task TestConnection_AnUnreadableAddressIsNeverTheSavedOne()
+    {
+        var rig = Create();
+
+        var result = (await rig.Controller.TestConnection(new TestConnectionRequest { Source = "sonarr", Url = "sonarr without a scheme" }, CancellationToken.None)).Value!;
+
+        Assert.False(result.Ok);
+        Assert.Equal("Enter Sonarr's API key to test this address.", result.Message);
+        Assert.Empty(rig.Client.Calls);
     }
 
     [Fact]

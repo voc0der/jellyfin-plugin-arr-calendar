@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jellyfin.Plugin.ArrCalendar.Arr;
 using Jellyfin.Plugin.ArrCalendar.Posters;
 using Jellyfin.Plugin.ArrCalendar.Security;
@@ -80,6 +81,60 @@ public class ExpiringCacheTests
         Assert.Equal(3, cache.Count);
         cache.Clear();
         Assert.Equal(0, cache.Count);
+    }
+}
+
+public class ExpiringCacheSettlementTests
+{
+    // A load that finishes after the cache was cleared belongs to nothing any more.
+    [Fact]
+    public async Task GetOrAdd_ALoadFinishingAfterAClearIsNotPutBack()
+    {
+        var cache = new ExpiringCache<int>(10, new ManualTime());
+        var gate = new TaskCompletionSource<int>();
+        var load = cache.GetOrAdd("k", TimeSpan.FromMinutes(5), () => gate.Task, _ => TimeSpan.FromMinutes(30));
+
+        cache.Clear();
+        gate.SetResult(7);
+
+        Assert.Equal(7, await load);
+        Assert.Equal(0, cache.Count);
+    }
+
+    // Past capacity, expired entries are the ones to go.
+    [Fact]
+    public async Task GetOrAdd_OverCapacityDropsExpiredEntriesFirst()
+    {
+        var time = new ManualTime();
+        var cache = new ExpiringCache<int>(2, time);
+        await cache.GetOrAdd("a", TimeSpan.FromMinutes(1), () => Task.FromResult(1));
+        await cache.GetOrAdd("b", TimeSpan.FromMinutes(1), () => Task.FromResult(2));
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        await cache.GetOrAdd("c", TimeSpan.FromMinutes(1), () => Task.FromResult(3));
+
+        Assert.Equal(1, cache.Count);
+    }
+}
+
+public class JsonReadTests
+{
+    [Fact]
+    public void TryGet_AnythingButAnObjectHasNoProperties()
+    {
+        var array = JsonSerializer.Deserialize<JsonElement>("[1]");
+
+        Assert.False(JsonRead.TryGet(array, "id", out _));
+    }
+
+    [Theory]
+    [InlineData("{\"monitored\":true}", true)]
+    [InlineData("{\"monitored\":false}", false)]
+    [InlineData("{\"monitored\":\"yes\"}", null)]
+    [InlineData("{}", null)]
+    public void NullableBool_ReadsOnlyARealBoolean(string json, bool? expected)
+    {
+        Assert.Equal(expected, JsonRead.NullableBool(JsonSerializer.Deserialize<JsonElement>(json), "monitored"));
     }
 }
 
