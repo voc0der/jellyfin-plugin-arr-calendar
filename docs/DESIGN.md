@@ -311,6 +311,7 @@ plugin's script as one file.
 tests/Jellyfin.Plugin.ArrCalendar.Tests   xUnit: client, mapper, service, controller, signing, TLS rule
 tests/web                                 node:test: dates, routes, statuses, grouping, the API client
 tests/e2e                                 Playwright: Jellyfin 12.4, JavaScript Injector, Seerr Integration
+tests/e2e/android.mjs                     the menu hint in the official Jellyfin Android app, locally
 ```
 
 The mapper tests run against answers recorded from real Sonarr 4.0.20 and Radarr 7.0.3 instances.
