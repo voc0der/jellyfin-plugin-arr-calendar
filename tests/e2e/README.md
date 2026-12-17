@@ -38,6 +38,7 @@ the images are cached.
 | `JELLYFIN_IMAGE` | another Jellyfin image (default `jellyfin/jellyfin:12.4`) |
 | `NODE_IMAGE` | another image to run the stand-in in (default `node:26-alpine`) |
 | `INJECTOR_ZIP_URL`, `SEERR_INTEGRATION_ZIP_URL` | other release archives |
+| `SEERR_INTEGRATION_DIR` | build Seerr Integration from a checkout instead of using its release |
 | `INJECTOR_ZIP_SHA256`, `SEERR_INTEGRATION_ZIP_SHA256` | their SHA-256, required with another archive |
 
 The default archives are pinned by SHA-256. Their DLLs are loaded into Jellyfin, so a release
