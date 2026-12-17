@@ -50,6 +50,7 @@ A Jellyfin plugin that adds a **Calendar** page to Jellyfin Web: upcoming episod
 - Details with artwork, the episode or movie overview, air time in your own time zone, premieres and finales, and every release date of a movie
 - Go to episode, Go to series or Go to movie when it is already in your Jellyfin library
 - With [Seerr Integration](https://github.com/voc0der/jellyfin-plugin-seerr-integration): Calendar tucks under Requests as a small menu on devices with a mouse, stays its own entry on phones and tablets, and details link to the title in Requests
+- An optional menu hint: a small arrow and a line of your own text by the menu button, pointing each user to the Calendar until they open it or close the hint. With Seerr Integration's Requests hint on too, Requests goes first and the Calendar's comes on a later visit
 - A compact month with the chosen day listed underneath on phones
 - Follows the active Jellyfin theme, light or dark, and the week, date and time conventions of your language
 
@@ -93,6 +94,7 @@ Open **Dashboard -> Plugins -> Arr Calendar**:
 - **Include unmonitored episodes and movies**: off by default, so the calendar shows what Sonarr and Radarr are watching for
 - **Don't specify method**: the Calendar says "Ready" instead of "Downloaded" and "Pending" instead of "Downloading" everywhere, so it never mentions how titles reach your library
 - **Timeout**: how long to wait for either service before showing the calendar without it
+- **Menu hint**: off by default. Points users at the Calendar until they open it or close the hint; set its text, and **Show the hint again to everyone** brings it back for those who already dealt with it
 
 Reload Jellyfin Web, and **Calendar** appears in the navigation for every signed-in user. Leave a service's address empty to show only the other.
 

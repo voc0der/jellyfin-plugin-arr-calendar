@@ -102,6 +102,35 @@
                     </div>
 
                     <div class="verticalSection" style="margin-top: 1.5em;">
+                        <h2 class="sectionTitle">Menu hint</h2>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input id="chkHintEnabled" type="checkbox" is="emby-checkbox" />
+                                <span>Point users to the Calendar with a hint</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">
+                                On Home, a small arrow and a line of text point at the menu button, or at the
+                                Calendar link on a wide screen, until the user opens the Calendar or closes the hint.
+                                Shown once Sonarr or Radarr is set up. When Seerr Integration has a hint too, its
+                                Requests hint comes first, and this one shows on a later visit.
+                            </div>
+                        </div>
+                        <div class="inputContainer">
+                            <input id="txtHintText" type="text" is="emby-input" maxlength="80" label="Hint text" placeholder="See what's coming up here" />
+                            <div class="fieldDescription">Up to 80 characters. Empty uses the default.</div>
+                        </div>
+                        <div>
+                            <button id="btnShowHintAgain" is="emby-button" type="button" class="raised">
+                                <span>Show the hint again to everyone</span>
+                            </button>
+                            <div class="fieldDescription">
+                                Saves these settings, and brings the hint back for users who already opened the
+                                Calendar or closed it.
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="verticalSection" style="margin-top: 1.5em;">
                         <h2 class="sectionTitle">Status</h2>
                         <div id="statusList" class="fieldDescription" style="line-height: 1.8;"></div>
                         <div class="fieldDescription" style="margin-top: 1em;">
@@ -310,6 +339,8 @@
                 document.getElementById('chkIncludeUnmonitored').checked = !!arrCalendarValue(config, 'IncludeUnmonitored', 'includeUnmonitored', false);
                 document.getElementById('chkDontSpecifyMethod').checked = !!arrCalendarValue(config, 'DontSpecifyMethod', 'dontSpecifyMethod', false);
                 document.getElementById('txtTimeout').value = arrCalendarValue(config, 'RequestTimeoutSeconds', 'requestTimeoutSeconds', 15);
+                document.getElementById('chkHintEnabled').checked = !!arrCalendarValue(config, 'HintEnabled', 'hintEnabled', false);
+                document.getElementById('txtHintText').value = arrCalendarValue(config, 'HintText', 'hintText', '');
                 document.getElementById('sonarrTestResult').textContent = '';
                 document.getElementById('radarrTestResult').textContent = '';
                 ArrCalendarConfig.loaded = true;
@@ -323,14 +354,10 @@
             });
         });
 
-        window.ArrCalendarConfigSubmit = function (e) {
-            if (e && typeof e.preventDefault === 'function') {
-                e.preventDefault();
-            }
-
+        function arrCalendarSave(showHintAgain) {
             // Saving before the settings loaded would write the form's empty defaults over them.
             if (!ArrCalendarConfig.loaded) {
-                return false;
+                return;
             }
 
             Dashboard.showLoadingMsg();
@@ -350,6 +377,13 @@
                 arrCalendarSetValue(config, 'IncludeUnmonitored', 'includeUnmonitored', document.getElementById('chkIncludeUnmonitored').checked);
                 arrCalendarSetValue(config, 'DontSpecifyMethod', 'dontSpecifyMethod', document.getElementById('chkDontSpecifyMethod').checked);
                 arrCalendarSetValue(config, 'RequestTimeoutSeconds', 'requestTimeoutSeconds', timeout >= 1 && timeout <= 120 ? timeout : 15);
+                arrCalendarSetValue(config, 'HintEnabled', 'hintEnabled', document.getElementById('chkHintEnabled').checked);
+                arrCalendarSetValue(config, 'HintText', 'hintText', document.getElementById('txtHintText').value.trim());
+                if (showHintAgain) {
+                    var revision = parseInt(arrCalendarValue(config, 'HintRevision', 'hintRevision', 1), 10) || 1;
+                    arrCalendarSetValue(config, 'HintRevision', 'hintRevision', Math.max(1, revision) + 1);
+                }
+
                 return ApiClient.updatePluginConfiguration(ArrCalendarConfig.pluginId, config).then(function (result) {
                     Dashboard.processPluginConfigurationUpdateResult(result);
                     return arrCalendarLoadStatus();
@@ -358,7 +392,18 @@
                 Dashboard.hideLoadingMsg();
                 Dashboard.alert('Failed to save Arr Calendar configuration.');
             });
+        }
 
+        document.getElementById('btnShowHintAgain').addEventListener('click', function () {
+            arrCalendarSave(true);
+        });
+
+        window.ArrCalendarConfigSubmit = function (e) {
+            if (e && typeof e.preventDefault === 'function') {
+                e.preventDefault();
+            }
+
+            arrCalendarSave(false);
             return false;
         };
         </script>

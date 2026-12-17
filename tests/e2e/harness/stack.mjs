@@ -25,7 +25,8 @@ export const JELLYFIN_IMAGE = process.env.JELLYFIN_IMAGE ?? 'jellyfin/jellyfin:1
 export const NODE_IMAGE = process.env.NODE_IMAGE ?? 'node:26-alpine';
 
 // The releases people install, pinned by checksum: their DLLs are loaded into Jellyfin, so a
-// replaced release asset must fail the run rather than be installed.
+// replaced release asset must fail the run rather than be installed. SEERR_INTEGRATION_DIR
+// builds Seerr Integration from a checkout instead.
 const INJECTOR_ZIP = {
     url: process.env.INJECTOR_ZIP_URL
         ?? 'https://github.com/n00bcodr/Jellyfin-JavaScript-Injector/releases/download/4.1.0.0/Jellyfin.Plugin.JavaScriptInjector_12.0.0.zip',
@@ -75,7 +76,7 @@ const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // A cached copy is used only if it still matches the checksum. A download lands beside the cache
 // and replaces it only once its checksum has been checked.
-async function download({ url, sha256 }) {
+export async function download({ url, sha256 }) {
     const target = join(HARNESS_ROOT, '.cache', basename(new URL(url).pathname));
     const cached = await readFile(target).catch(() => null);
     if (cached && sha256Of(cached) === sha256) {
@@ -89,7 +90,7 @@ async function download({ url, sha256 }) {
     if (actual !== sha256) {
         await rm(partial, { force: true });
         throw new Error(`${url} has SHA-256 ${actual}, not the pinned ${sha256}. `
-            + 'For another release, set the matching *_ZIP_SHA256 variable.');
+            + 'For another release, set the matching *_SHA256 variable.');
     }
 
     await rename(partial, target);
@@ -117,7 +118,15 @@ export async function stagePlugins() {
 
     const seerr = join(plugins, 'Seerr Integration_1.0.0.2');
     await mkdir(seerr, { recursive: true });
-    await exec('unzip', ['-q', '-o', '-j', await download(SEERR_INTEGRATION_ZIP), '*.dll', '-d', seerr]);
+    if (process.env.SEERR_INTEGRATION_DIR) {
+        await exec('dotnet', [
+            'build', join(resolve(process.env.SEERR_INTEGRATION_DIR), 'Jellyfin.Plugin.SeerrIntegration.csproj'),
+            '--configuration', 'Release', '--nologo', '--verbosity', 'quiet', '--output', join(build, 'seerr-integration')
+        ], { maxBuffer: 64 * 1024 * 1024 });
+        await exec('cp', [join(build, 'seerr-integration', 'Jellyfin.Plugin.SeerrIntegration.dll'), seerr]);
+    } else {
+        await exec('unzip', ['-q', '-o', '-j', await download(SEERR_INTEGRATION_ZIP), '*.dll', '-d', seerr]);
+    }
 
     return plugins;
 }
