@@ -626,6 +626,80 @@
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // Menu hint model. Pure functions, unit tested in tests/web.
+    // ---------------------------------------------------------------------------------
+
+    // Jellyfin answers in PascalCase; anything in between may not.
+    function fieldOf(source, name) {
+        if (!source) {
+            return undefined;
+        }
+
+        const pascal = source[name];
+        return pascal !== undefined && pascal !== null ? pascal : source[name.charAt(0).toLowerCase() + name.slice(1)];
+    }
+
+    // Whether this user still has the hint to see: it is switched on, and the revision they last
+    // dealt with is older than the one the administrator set.
+    function hintIsDue(hint, doneRevision) {
+        const revision = Number(fieldOf(hint, 'Revision')) || 0;
+        const text = fieldOf(hint, 'Text');
+        return fieldOf(hint, 'Enabled') === true
+            && typeof text === 'string' && text.trim() !== ''
+            && revision > (parseInt(doneRevision, 10) || 0);
+    }
+
+    // The hint only shows on Home, where users land. Elsewhere a menu button may open another
+    // menu (the dashboard's), or there may be none at all (the player).
+    function isHomeRoute(hash) {
+        return typeof hash === 'string' && /^#\/home(?:[?/]|$)/i.test(hash);
+    }
+
+    const HINT_ARROW = 30;
+    const HINT_MARGIN = 8;
+
+    // Where the arrow and the bubble go, in viewport pixels. The arrow's tip sits just under the
+    // middle of the target, and the bubble at the arrow's tail, on whichever side has room.
+    function placeHint(target, bubble, viewport) {
+        const tipX = target.left + target.width / 2;
+        const tipY = target.top + target.height + 2;
+        const side = tipX <= viewport.width / 2 ? 'right' : 'left';
+        const arrowLeft = side === 'right' ? tipX - 6 : tipX - HINT_ARROW + 6;
+        const wanted = side === 'right' ? arrowLeft + HINT_ARROW + 2 : arrowLeft - 2 - bubble.width;
+        const bubbleLeft = Math.max(HINT_MARGIN, Math.min(wanted, viewport.width - HINT_MARGIN - bubble.width));
+        return {
+            side: side,
+            arrow: { left: Math.round(arrowLeft), top: Math.round(tipY) },
+            bubble: { left: Math.round(bubbleLeft), top: Math.round(tipY + HINT_ARROW - bubble.height / 2) }
+        };
+    }
+
+    // Requests goes first. Seerr Integration publishes its hint's state for this visit on
+    // window.SeerrIntegration.hint: 'pending' while it decides, 'shown' once its hint is up, 'none'
+    // when it has nothing to show. The Calendar's hint waits while Requests decides, skips a visit
+    // in which Requests showed its own, and goes ahead otherwise: with no Seerr Integration, with
+    // one too old to have a hint, or with one that has not decided within SEERR_HINT_WAIT_MS.
+    const SEERR_HINT_WAIT_MS = 10000;
+
+    function seerrHintVerdict(seerr, loaderPresent, waitedMs) {
+        const patient = waitedMs < SEERR_HINT_WAIT_MS;
+        if (!seerr) {
+            return loaderPresent && patient ? 'wait' : 'go';
+        }
+
+        const state = seerr.hint && seerr.hint.state;
+        if (typeof state !== 'string') {
+            return 'go';
+        }
+
+        if (state === 'shown') {
+            return 'skip';
+        }
+
+        return state === 'pending' && patient ? 'wait' : 'go';
+    }
+
     const model = {
         dayKey: dayKey,
         parseDayKey: parseDayKey,
@@ -659,7 +733,11 @@
         escapeHtml: escapeHtml,
         createApi: createApi,
         describeError: describeError,
-        ApiError: ApiError
+        ApiError: ApiError,
+        hintIsDue: hintIsDue,
+        isHomeRoute: isHomeRoute,
+        placeHint: placeHint,
+        seerrHintVerdict: seerrHintVerdict
     };
 
     window.ArrCalendar = { version: VERSION, model: model };
@@ -1025,8 +1103,22 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
   #${PAGE_ID} .acal-legend { font-size: 0.76em; gap: 0.3em 0.8em; }
   #${PAGE_ID} .acal-legend-group { gap: 0.3em 0.8em; }
 }
+.acal-hint { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; pointer-events: none; animation: acal-hint-in 0.5s ease-out both; }
+.acal-hint[hidden] { display: none; }
+.acal-hint-arrow { position: absolute; width: 30px; height: 30px; overflow: visible; fill: none; stroke: var(--jf-palette-primary-main, #00a4dc); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; animation: acal-hint-nudge 1.8s ease-in-out infinite; }
+.acal-hint-bubble { position: absolute; display: flex; align-items: center; gap: 0.15em; max-width: 22em; padding: 0.2em 0.2em 0.2em 0.75em; border-radius: 1.2em; font-size: 0.85rem; line-height: 1.3; pointer-events: auto; color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7)); background: var(--jf-palette-background-paper, #202020); border: 1px solid var(--jf-palette-divider, rgba(255, 255, 255, 0.12)); box-shadow: 0 0.2em 0.8em rgba(0, 0, 0, 0.35); }
+.acal-hint-text { color: inherit; text-decoration: none; }
+.acal-hint-text:hover, .acal-hint-text:focus { color: var(--jf-palette-text-primary, #fff); }
+.acal-hint-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.8em; height: 1.8em; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.acal-hint-close:hover, .acal-hint-close:focus { background: var(--jf-palette-action-hover, rgba(255, 255, 255, 0.08)); color: var(--jf-palette-text-primary, #fff); }
+.acal-hint-close .material-icons { font-size: 1.1em; }
+.acal-hint-entry::after { content: ''; flex: none; align-self: center; width: 0.45em; height: 0.45em; margin: 0 0.8em 0 auto; border-radius: 50%; background: var(--jf-palette-primary-main, #00a4dc); animation: acal-hint-pulse 2s ease-in-out infinite; }
+@keyframes acal-hint-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes acal-hint-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes acal-hint-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .acal-spinner { animation-duration: 3s; }
+  .acal-hint, .acal-hint-arrow, .acal-hint-entry::after { animation: none; }
   .acal-layer, .acal-flyout, #${PAGE_ID} [data-status="airing"] .acal-dot { animation: none; transition: none; }
   .mainDrawer-scrollContainer a[${NAV_ATTR}="drawer-nested"], .MuiDrawer-root li[${NAV_ATTR}="menu-nested"] { transition: none; }
 }
@@ -1511,7 +1603,332 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
             } catch (e) {
                 console.error('Arr Calendar: could not add the Calendar entry', e);
             }
+
+            try {
+                updateHint();
+            } catch (e) {
+                console.error('Arr Calendar: could not place the menu hint', e);
+            }
         });
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Menu hint: a small arrow and a line of text by the menu button, or by the Calendar link
+    // where there is no menu, until the user opens the Calendar or closes the hint. Whether they
+    // have is kept in their own Jellyfin display preferences, so it follows them to every device.
+    // At most one plugin's hint shows per visit, and Seerr Integration's Requests hint goes first
+    // (see seerrHintVerdict); this one's state is published on window.ArrCalendar.hint the same way.
+    // ---------------------------------------------------------------------------------
+
+    const HINT_RECORD = 'arr-calendar-hint';
+    const HINT_CLIENT = 'jellyfin-plugin-hints';
+    const HINT_EVENT = 'arr-calendar:hint';
+    const SEERR_HINT_EVENT = 'seerr-integration:hint';
+    const HINT_ID = 'arrCalendarHint';
+    const hintStatus = { state: 'pending' };
+    window.ArrCalendar.hint = hintStatus;
+    let hint = null;
+
+    function settleHint(state) {
+        if (hintStatus.state === 'pending') {
+            hintStatus.state = state;
+            document.dispatchEvent(new CustomEvent(HINT_EVENT, { detail: { state: state } }));
+        }
+    }
+
+    function currentUserId() {
+        const client = window.ApiClient;
+        return client && typeof client.getCurrentUserId === 'function' ? client.getCurrentUserId() || '' : '';
+    }
+
+    // A call to Jellyfin itself, with the same authorization the calendar client sends. A
+    // kept-alive call finishes even if the page is closed or reloaded straight after.
+    function jellyfinCall(method, path, query, body, keepalive) {
+        const client = window.ApiClient;
+        if (!client || typeof client.getUrl !== 'function') {
+            return Promise.reject(new ApiError(401, 'MissingJellyfinUser', ''));
+        }
+
+        const hasBody = body !== undefined;
+        const headers = { Accept: 'application/json' };
+        if (typeof client.setRequestHeaders === 'function') {
+            client.setRequestHeaders(headers);
+        }
+
+        if (!headers.Authorization && typeof client.accessToken === 'function' && client.accessToken()) {
+            headers.Authorization = 'MediaBrowser Token="' + client.accessToken() + '"';
+        }
+
+        if (hasBody) {
+            headers['Content-Type'] = 'application/json';
+        }
+
+        return window.fetch(client.getUrl(path, query), {
+            method: method,
+            headers: headers,
+            body: hasBody ? JSON.stringify(body) : undefined,
+            cache: 'no-store',
+            keepalive: !!keepalive
+        }).then(function (response) {
+            if (!response.ok) {
+                throw new ApiError(response.status, '', '');
+            }
+
+            return response.status === 204 ? null : response.json();
+        });
+    }
+
+    // The user's own record of the hint: one display preferences entry of its own, so nothing
+    // Jellyfin Web keeps is ever read or written.
+    function readHintRecord(userId) {
+        return jellyfinCall('GET', 'DisplayPreferences/' + HINT_RECORD, { userId: userId, client: HINT_CLIENT }).then(function (record) {
+            const prefs = (record && fieldOf(record, 'CustomPrefs')) || {};
+            return { record: record || {}, done: parseInt(prefs.doneRevision, 10) || 0 };
+        });
+    }
+
+    // Resolves with 'go' or 'skip' once Seerr Integration's hint, if any, has had its turn.
+    function afterRequestsHint() {
+        const started = Date.now();
+        return new Promise(function (resolve) {
+            let settled = false;
+            let timer = 0;
+            function check() {
+                if (settled) {
+                    return;
+                }
+
+                const verdict = seerrHintVerdict(window.SeerrIntegration, !!window.__seerrIntegrationLoader, Date.now() - started);
+                if (verdict === 'wait') {
+                    clearTimeout(timer);
+                    timer = setTimeout(check, 250);
+                    return;
+                }
+
+                settled = true;
+                clearTimeout(timer);
+                document.removeEventListener(SEERR_HINT_EVENT, check);
+                resolve(verdict);
+            }
+
+            document.addEventListener(SEERR_HINT_EVENT, check);
+            check();
+        });
+    }
+
+    function decideHint() {
+        const userId = currentUserId();
+        if (!userId || document.documentElement.classList.contains('layout-tv')) {
+            // TV mode hides the menu button, so there is nothing to point at.
+            settleHint('none');
+            return;
+        }
+
+        afterRequestsHint().then(function (verdict) {
+            if (verdict === 'skip') {
+                // Requests had this visit; the Calendar's turn is the next one.
+                settleHint('none');
+                return null;
+            }
+
+            return Promise.all([jellyfinCall('GET', 'Plugins/ArrCalendar/Hint'), readHintRecord(userId)]).then(function (results) {
+                const config = results[0];
+                if (!hintIsDue(config, results[1].done) || currentUserId() !== userId || window.__jellyfinNavHint) {
+                    settleHint('none');
+                    return;
+                }
+
+                hint = {
+                    userId: userId,
+                    text: String(fieldOf(config, 'Text')),
+                    revision: Number(fieldOf(config, 'Revision')),
+                    record: results[1].record,
+                    done: false
+                };
+                if (parseRoute(window.location.hash)) {
+                    // Already on the Calendar: found without help.
+                    settleHint('none');
+                    finishHint();
+                    return;
+                }
+
+                window.__jellyfinNavHint = { owner: 'arr-calendar' };
+                settleHint('shown');
+                // Both menus open and close by class, which the navigation observer does not
+                // watch. Only while the hint is up, so the rest of the time no class change in
+                // Jellyfin Web wakes this page.
+                hint.observer = new MutationObserver(queueNav);
+                hint.observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+                queueNav();
+            });
+        }).catch(function () {
+            settleHint('none');
+        });
+    }
+
+    // Records that the user dealt with the hint, and takes it down for good.
+    function finishHint() {
+        if (!hint || hint.done) {
+            return;
+        }
+
+        hint.done = true;
+        removeHint();
+        // One call, from the record read when the hint was shown: nothing else writes it.
+        const record = Object.assign({}, hint.record);
+        record.Client = HINT_CLIENT;
+        record.CustomPrefs = Object.assign({}, fieldOf(hint.record, 'CustomPrefs'), { doneRevision: String(hint.revision) });
+        delete record.customPrefs;
+        jellyfinCall('POST', 'DisplayPreferences/' + HINT_RECORD, { userId: hint.userId, client: HINT_CLIENT }, record, true).catch(function (e) {
+            console.warn('Arr Calendar: could not remember that the menu hint was dealt with', e);
+        });
+    }
+
+    function removeHint() {
+        if (hint && hint.observer) {
+            hint.observer.disconnect();
+            hint.observer = null;
+        }
+
+        const element = document.getElementById(HINT_ID);
+        if (element) {
+            element.remove();
+        }
+
+        document.querySelectorAll('.acal-hint-entry').forEach(function (entry) { entry.classList.remove('acal-hint-entry'); });
+    }
+
+    function isShown(element) {
+        if (!element) {
+            return false;
+        }
+
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight
+            && window.getComputedStyle(element).visibility !== 'hidden';
+    }
+
+    // What the arrow points at: the Modern menu button (found by its icon, which does not change
+    // with the language), the Calendar link where the app bar has links instead, the Requests
+    // link where the Calendar is a menu under it, or the legacy menu button.
+    function hintTarget() {
+        const icon = document.querySelector('.MuiAppBar-root button svg[data-testid="MenuIcon"]');
+        const nested = document.documentElement.classList.contains('arr-calendar-nested-appbar');
+        const candidates = [
+            icon && icon.closest('button'),
+            document.querySelector('.MuiAppBar-root [' + NAV_ATTR + '="appbar"]'),
+            nested ? document.querySelector('.MuiAppBar-root [' + SEERR_NAV_ATTR + '="appbar"]') : null,
+            document.querySelector('.mainDrawerButton:not(.hide)')
+        ];
+        for (let i = 0; i < candidates.length; i++) {
+            if (isShown(candidates[i])) {
+                return candidates[i];
+            }
+        }
+
+        return null;
+    }
+
+    function isMenuOpen() {
+        return !!document.querySelector('.MuiDrawer-root.MuiModal-root:not(.MuiModal-hidden), .mainDrawer.drawer-open');
+    }
+
+    // The menu entries to mark: the Calendar's own, and Requests' too where the Calendar is
+    // folded under it until Requests is hovered.
+    function hintEntries() {
+        const html = document.documentElement.classList;
+        const selectors = ['[' + NAV_ATTR + '^="menu"] a', 'a[' + NAV_ATTR + '^="menu"]', 'a[' + NAV_ATTR + '^="drawer"]'];
+        if (html.contains('arr-calendar-nested-menu')) {
+            selectors.push('[' + SEERR_NAV_ATTR + '="menu"] a', 'a[' + SEERR_NAV_ATTR + '="menu"]');
+        }
+
+        if (html.contains('arr-calendar-nested-drawer')) {
+            selectors.push('a[' + SEERR_NAV_ATTR + '="drawer"]');
+        }
+
+        return document.querySelectorAll(selectors.join(', '));
+    }
+
+    function hintElement() {
+        let element = document.getElementById(HINT_ID);
+        if (!element) {
+            element = document.createElement('div');
+            element.id = HINT_ID;
+            element.className = 'acal-hint';
+            element.innerHTML = '<svg class="acal-hint-arrow" viewBox="0 0 30 30" aria-hidden="true" focusable="false">'
+                + '<path d="M28 27C17 27 8 20 6 4M1.5 9.5L6 3.5l5 5"/></svg>'
+                + '<div class="acal-hint-bubble" role="note">'
+                + '<a class="acal-hint-text" href="#' + ROUTE + '"></a>'
+                + '<button type="button" class="acal-hint-close" aria-label="Close hint" title="Close">'
+                + '<span class="material-icons" aria-hidden="true">close</span></button>'
+                + '</div>';
+            element.querySelector('.acal-hint-close').addEventListener('click', finishHint);
+            document.body.appendChild(element);
+        }
+
+        const text = element.querySelector('.acal-hint-text');
+        if (text.textContent !== hint.text) {
+            text.textContent = hint.text;
+        }
+
+        return element;
+    }
+
+    function updateHint() {
+        if (!hint || hint.done) {
+            return;
+        }
+
+        if (currentUserId() !== hint.userId) {
+            // Signed out, or someone else signed in: not theirs to see.
+            hint.done = true;
+            removeHint();
+            return;
+        }
+
+        if (parseRoute(window.location.hash)) {
+            finishHint();
+            return;
+        }
+
+        const onHome = isHomeRoute(window.location.hash);
+        const menuOpen = isMenuOpen();
+        const entries = hintEntries();
+        document.querySelectorAll('.acal-hint-entry').forEach(function (entry) {
+            if (!onHome || Array.prototype.indexOf.call(entries, entry) === -1) {
+                entry.classList.remove('acal-hint-entry');
+            }
+        });
+        if (onHome) {
+            entries.forEach(function (entry) { entry.classList.add('acal-hint-entry'); });
+        }
+
+        const target = onHome && !menuOpen ? hintTarget() : null;
+        const element = document.getElementById(HINT_ID);
+        if (!target) {
+            if (element) {
+                element.hidden = true;
+            }
+
+            return;
+        }
+
+        const shown = hintElement();
+        shown.hidden = false;
+        const bubble = shown.querySelector('.acal-hint-bubble');
+        const box = target.getBoundingClientRect();
+        const place = placeHint(
+            { left: box.left, top: box.top, width: box.width, height: box.height },
+            { width: bubble.offsetWidth, height: bubble.offsetHeight },
+            { width: document.documentElement.clientWidth, height: window.innerHeight });
+        shown.setAttribute('data-side', place.side);
+        const arrow = shown.querySelector('.acal-hint-arrow');
+        // Drawn pointing up and to the left; mirrored when the bubble has to go on the left.
+        arrow.firstChild.setAttribute('transform', place.side === 'left' ? 'matrix(-1 0 0 1 30 0)' : '');
+        arrow.style.left = place.arrow.left + 'px';
+        arrow.style.top = place.arrow.top + 'px';
+        bubble.style.left = place.bubble.left + 'px';
+        bubble.style.top = place.bubble.top + 'px';
     }
 
     // ---------------------------------------------------------------------------------
@@ -2492,6 +2909,8 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
 
         installPhoneMenuRoute();
         new MutationObserver(queueNav).observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('resize', queueNav);
+        decideHint();
         // Another page shown by Jellyfin always wins over this one.
         document.addEventListener('viewshow', function (event) {
             if (currentRoute && event.target && event.target.id !== PAGE_ID && !parseRoute(window.location.hash)) {

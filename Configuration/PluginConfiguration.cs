@@ -20,6 +20,16 @@ public class PluginConfiguration : BasePluginConfiguration
     public const int MaximumTimeoutSeconds = 120;
 
     /// <summary>
+    /// What the menu hint says when the administrator has not written anything.
+    /// </summary>
+    public const string DefaultHintText = "See what's coming up here";
+
+    /// <summary>
+    /// The longest hint the page shows. It sits by the menu button on a phone, so it stays short.
+    /// </summary>
+    public const int MaxHintTextLength = 80;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PluginConfiguration"/> class.
     /// </summary>
     public PluginConfiguration()
@@ -32,6 +42,8 @@ public class PluginConfiguration : BasePluginConfiguration
         IncludeUnmonitored = false;
         DontSpecifyMethod = false;
         RequestTimeoutSeconds = DefaultTimeoutSeconds;
+        HintText = DefaultHintText;
+        HintRevision = 1;
     }
 
     /// <summary>
@@ -86,6 +98,23 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets how long to wait for Sonarr or Radarr, in seconds.
     /// </summary>
     public int RequestTimeoutSeconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether users are pointed to the Calendar with a small hint
+    /// by the menu button, until they open the Calendar or close the hint.
+    /// </summary>
+    public bool HintEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets what the hint says.
+    /// </summary>
+    public string HintText { get; set; }
+
+    /// <summary>
+    /// Gets or sets the hint's revision. Each user's browser remembers the revision they last
+    /// dealt with, so raising it shows the hint again to everyone.
+    /// </summary>
+    public int HintRevision { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether Sonarr's API key comes from the environment.

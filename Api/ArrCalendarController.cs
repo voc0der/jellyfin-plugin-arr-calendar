@@ -322,6 +322,46 @@ public partial class ArrCalendarController : ControllerBase
     }
 
     /// <summary>
+    /// Gets the menu hint the Calendar page shows to point the user at the Calendar.
+    /// </summary>
+    /// <remarks>
+    /// Any signed-in user reads it. Whether this user has already dealt with it is theirs to
+    /// keep, in their own display preferences, so the server holds nothing per user here. It is
+    /// off until Sonarr or Radarr is set up, since until then the Calendar has nothing to show.
+    /// </remarks>
+    /// <response code="200">The hint.</response>
+    /// <response code="404">The plugin is not active.</response>
+    /// <returns>The hint.</returns>
+    [HttpGet("Hint")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(typeof(HintResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<HintResponse> GetHint()
+    {
+        if (!IsPluginActive())
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        var configuration = Configuration;
+        var text = configuration.HintText?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            text = PluginConfiguration.DefaultHintText;
+        }
+
+        return new HintResponse
+        {
+            Enabled = configuration.Enabled
+                && configuration.HintEnabled
+                && (_secrets.IsConfigured(ArrKind.Sonarr, configuration) || _secrets.IsConfigured(ArrKind.Radarr, configuration)),
+            Text = text.Length > PluginConfiguration.MaxHintTextLength ? text[..PluginConfiguration.MaxHintTextLength] : text,
+            Revision = Math.Max(1, configuration.HintRevision)
+        };
+    }
+
+    /// <summary>
     /// Gets whether the Calendar is reaching Jellyfin Web, for the settings page.
     /// </summary>
     /// <response code="200">The registration state.</response>

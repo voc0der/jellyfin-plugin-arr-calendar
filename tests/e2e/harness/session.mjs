@@ -57,3 +57,11 @@ export function utcDay(offsetDays = 0) {
     const now = new Date();
     return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays)).toISOString().slice(0, 10);
 }
+
+// Each call returns a hint revision newer than any before it, so whoever dealt with an earlier one
+// sees the hint again: a clean start for every test without touching anyone's preferences.
+let hintRevision = Math.floor(Date.now() / 1000) % 1_000_000_000;
+export function nextHintRevision() {
+    hintRevision += 1;
+    return hintRevision;
+}

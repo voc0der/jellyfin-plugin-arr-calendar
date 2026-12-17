@@ -10,6 +10,12 @@ paging, download progress and the wording that leaves the method unsaid; grouped
 details; time zones and phones, including the side menu a phone keeps on the Calendar; the
 settings page; and that nothing about Sonarr or Radarr reaches the browser.
 
+`hint.spec.mjs` covers the menu hint: where it points in each layout, that closing it or opening
+the Calendar is remembered for the user on every device, and that it waits its turn after Seerr
+Integration's Requests hint. That turn is driven through the state Seerr Integration publishes
+(see `docs/DESIGN.md`), standing in for it, since the released Seerr Integration this harness
+installs predates the hint and there is no Seerr Proxy here for its hint to need.
+
 ## Running
 
 Needs Docker, the .NET 10 SDK and Node. No internet access is needed beyond pulling the images

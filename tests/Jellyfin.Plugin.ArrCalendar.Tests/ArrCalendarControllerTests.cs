@@ -360,6 +360,105 @@ public class ArrCalendarControllerTests
         Assert.IsType<NotFoundResult>(await rig.Controller.GetImage("sonarr", 2, "poster", null, rig.Signer.Sign(ArrKind.Sonarr, 2), CancellationToken.None));
     }
 
+    [Fact]
+    public void GetHint_IsOffUntilTheAdministratorSwitchesItOn()
+    {
+        var rig = Create();
+
+        var hint = rig.Controller.GetHint().Value!;
+
+        Assert.False(hint.Enabled);
+        Assert.Equal(PluginConfiguration.DefaultHintText, hint.Text);
+        Assert.Equal(1, hint.Revision);
+        Assert.Equal("no-store", rig.Controller.Response.Headers.CacheControl.ToString());
+    }
+
+    [Fact]
+    public void GetHint_ReportsTheAdministratorsHint()
+    {
+        var configuration = Configured();
+        configuration.HintEnabled = true;
+        configuration.HintText = "  Coming soon, in here  ";
+        configuration.HintRevision = 4;
+        var rig = Create(configuration);
+
+        var hint = rig.Controller.GetHint().Value!;
+
+        Assert.True(hint.Enabled);
+        Assert.Equal("Coming soon, in here", hint.Text);
+        Assert.Equal(4, hint.Revision);
+    }
+
+    // The Calendar has nothing to show until Sonarr or Radarr is set up, so neither does the hint.
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void GetHint_NeedsSonarrOrRadarr(bool sonarr, bool radarr, bool expected)
+    {
+        var configuration = Configured();
+        configuration.HintEnabled = true;
+        if (!sonarr)
+        {
+            configuration.SonarrUrl = string.Empty;
+        }
+
+        if (!radarr)
+        {
+            configuration.RadarrApiKey = string.Empty;
+        }
+
+        Assert.Equal(expected, Create(configuration).Controller.GetHint().Value!.Enabled);
+    }
+
+    [Fact]
+    public void GetHint_IsOffWhileTheCalendarIsSwitchedOff()
+    {
+        var configuration = Configured();
+        configuration.HintEnabled = true;
+        configuration.Enabled = false;
+
+        Assert.False(Create(configuration).Controller.GetHint().Value!.Enabled);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GetHint_SaysTheDefaultWhenTheTextIsBlank(string? text)
+    {
+        var configuration = Configured();
+        configuration.HintText = text!;
+
+        Assert.Equal(PluginConfiguration.DefaultHintText, Create(configuration).Controller.GetHint().Value!.Text);
+    }
+
+    [Fact]
+    public void GetHint_CutsALongHintShort()
+    {
+        var configuration = Configured();
+        configuration.HintText = new string('a', 200);
+
+        Assert.Equal(PluginConfiguration.MaxHintTextLength, Create(configuration).Controller.GetHint().Value!.Text.Length);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-4)]
+    public void GetHint_NeverGoesBelowTheFirstRevision(int revision)
+    {
+        var configuration = Configured();
+        configuration.HintRevision = revision;
+
+        Assert.Equal(1, Create(configuration).Controller.GetHint().Value!.Revision);
+    }
+
+    [Fact]
+    public void GetHint_StopsAnsweringWhenThePluginIsNotActive()
+    {
+        Assert.IsType<NotFoundResult>(Create(status: PluginStatus.Disabled).Controller.GetHint().Result);
+    }
+
     // Seerr Integration is another plugin, read by reflection; whatever its settings object
     // does, the Calendar only loses the hint about the Requests page.
     [Fact]

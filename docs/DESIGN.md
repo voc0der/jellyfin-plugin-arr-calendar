@@ -153,6 +153,8 @@ the chevron drawn with CSS and the listeners that open the menu:
 data-seerr-integration-nav="appbar" | "menu" | "drawer"   marks its Requests entries
 window.__seerrIntegrationLoader                           set by its loader when Requests is coming
 window.SeerrIntegration                                   set once its page script has run
+window.SeerrIntegration.hint.state                        its menu hint this visit: pending, shown or none
+seerr-integration:hint                                    raised on document when that state changes
 ```
 
 When the loader flag is set and Requests has not appeared yet, Calendar waits up to four seconds
@@ -162,6 +164,39 @@ Integration ever changes any of these, Calendar falls back to its own entry; it 
 Detail dialogs link to the title in Requests (`#/requests?view=movie&id=<tmdb>` or `view=tv`)
 whenever Seerr Integration is present and the entry has a TMDB id, where the request and its
 download progress are shown too.
+
+## Menu hint
+
+An optional hint points users at the Calendar: a small arrow under the menu button with a line of
+text beside it, and a close button. It is off until the administrator switches it on, says
+whatever they write there (80 characters at most), and stays off until Sonarr or Radarr is set
+up, since until then the Calendar has nothing to show.
+
+| Layout | The arrow points at |
+| --- | --- |
+| Auto, narrow screen (and the Jellyfin Android app) | the Open Menu button, found by its `MenuIcon`, which does not change with the language |
+| Auto, wide screen | the Calendar link, or the Requests link when the Calendar is a menu under it |
+| Desktop, Mobile (Legacy) | `.mainDrawerButton` |
+| TV | nothing: the menu cannot be reached, so the hint is not shown |
+
+It shows on Home only, where users land. While the menu is open the arrow steps aside and the
+Calendar entry carries a small dot instead, as does Requests when the Calendar is folded under it.
+The arrow nudges gently, and keeps still for anyone who asked their system for less motion.
+
+The hint is done for a user once they close it, tap it (which opens the Calendar) or open the
+Calendar any other way. That is kept per user, on the server, in their own Jellyfin display
+preferences under an entry of the plugin's own (`arr-calendar-hint`, client
+`jellyfin-plugin-hints`), never the one Jellyfin Web keeps its settings in. The page writes back
+the whole entry it read, since a write replaces its custom preferences, as one call sent with
+`keepalive`. The entry stores the hint revision the user dealt with, and **Show the hint again to
+everyone** raises the revision. The page reads the hint from `GET Plugins/ArrCalendar/Hint`.
+
+At most one hint shows per visit, and Seerr Integration's Requests hint goes first. Calendar
+reads its state from the contract above: while it is `pending` Calendar waits (ten seconds at
+most); on a visit where it is `shown` Calendar shows nothing, so its own hint comes on the user's
+next visit; otherwise, and with a Seerr Integration too old to have a hint, Calendar goes ahead.
+Whichever hint shows claims `window.__jellyfinNavHint`, and neither shows while another plugin
+holds it. Calendar publishes its own state the same way, on `window.ArrCalendar.hint`.
 
 ## The page
 

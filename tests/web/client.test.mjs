@@ -424,3 +424,55 @@ test('describeError explains every way the page can be blocked', () => {
     assert.equal(model.describeError(new E(0, 'NetworkError')).title, 'Connection problem');
     assert.equal(model.describeError(new Error('boom')).blocking, false);
 });
+
+test('the menu hint is due while it is on and newer than what the user dealt with', () => {
+    const hint = (overrides) => Object.assign({ Enabled: true, Text: "See what's coming up here", Revision: 2 }, overrides);
+    assert.equal(model.hintIsDue(hint(), undefined), true);
+    assert.equal(model.hintIsDue(hint(), '1'), true);
+    assert.equal(model.hintIsDue(hint(), '2'), false);
+    assert.equal(model.hintIsDue(hint(), 'garbage'), true);
+    assert.equal(model.hintIsDue(hint({ Enabled: false }), undefined), false);
+    assert.equal(model.hintIsDue(hint({ Text: ' ' }), undefined), false);
+    assert.equal(model.hintIsDue(hint({ Revision: 0 }), undefined), false);
+    assert.equal(model.hintIsDue({ enabled: true, text: 'Hi', revision: 1 }, '0'), true);
+    assert.equal(model.hintIsDue(null, undefined), false);
+});
+
+test('the menu hint only belongs on Home', () => {
+    assert.equal(model.isHomeRoute('#/home'), true);
+    assert.equal(model.isHomeRoute('#/home?tab=1'), true);
+    assert.equal(model.isHomeRoute('#/homevideos'), false);
+    assert.equal(model.isHomeRoute('#/calendar'), false);
+    assert.equal(model.isHomeRoute(undefined), false);
+});
+
+test('the menu hint points under its target, with the bubble on the side that has room', () => {
+    const place = (target, bubble, viewport) => JSON.parse(JSON.stringify(model.placeHint(target, bubble, viewport)));
+    const menu = place({ left: 13, top: 1, width: 46, height: 46 }, { width: 220, height: 32 }, { width: 393, height: 727 });
+    assert.deepEqual(menu, { side: 'right', arrow: { left: 30, top: 49 }, bubble: { left: 62, top: 63 } });
+    const right = place({ left: 330, top: 1, width: 46, height: 46 }, { width: 220, height: 32 }, { width: 393, height: 727 });
+    assert.equal(right.side, 'left');
+    assert.equal(right.bubble.left, 107);
+    assert.equal(place({ left: 100, top: 0, width: 40, height: 40 }, { width: 300, height: 30 }, { width: 320, height: 600 }).bubble.left, 12);
+    assert.equal(place({ left: 300, top: 0, width: 10, height: 40 }, { width: 310, height: 30 }, { width: 320, height: 600 }).bubble.left, 8);
+});
+
+test('the Calendar hint waits its turn after Requests', () => {
+    const verdict = model.seerrHintVerdict;
+    const seerr = state => ({ version: '1.0.0.6', hint: { state } });
+
+    // No Seerr Integration at all, or one too old to have a hint: nothing to wait for.
+    assert.equal(verdict(undefined, false, 0), 'go');
+    assert.equal(verdict({ version: '1.0.0.2' }, true, 0), 'go');
+    // Its loader ran but its page script has not yet: wait, but not for ever.
+    assert.equal(verdict(undefined, true, 0), 'wait');
+    assert.equal(verdict(undefined, true, 10000), 'go');
+    // Requests is still deciding: wait, but not for ever.
+    assert.equal(verdict(seerr('pending'), true, 9999), 'wait');
+    assert.equal(verdict(seerr('pending'), true, 10000), 'go');
+    // Requests showed its hint this visit: the Calendar's waits for the next one.
+    assert.equal(verdict(seerr('shown'), true, 0), 'skip');
+    assert.equal(verdict(seerr('shown'), true, 60000), 'skip');
+    // Requests had nothing to show.
+    assert.equal(verdict(seerr('none'), true, 0), 'go');
+});
