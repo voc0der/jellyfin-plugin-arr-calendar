@@ -104,6 +104,23 @@ The page asks this plugin for the calendar as the signed-in user. The plugin ask
 
 A key saved on the settings page can be read back by any Jellyfin administrator credential. To keep it out of Jellyfin's configuration, set `ARR_CALENDAR_SONARR_API_KEY_FILE` and `ARR_CALENDAR_RADARR_API_KEY_FILE` (or the same names without `_FILE`, holding the key itself) in Jellyfin's environment. The environment wins, and the settings page shows the key as supplied by it. Details are in [docs/DESIGN.md](docs/DESIGN.md).
 
+## Matching a custom theme
+
+The menu hint takes its colours from Jellyfin's theme. A theme set in **Branding -> Custom CSS**
+that brings its own palette can colour the hint with four variables, added after the theme's
+`@import`. For [Zombie](https://github.com/MakD/zombie-release), for example:
+
+```css
+:root {
+  --plugin-hint-accent: rgb(var(--accent));
+  --plugin-hint-background: rgb(var(--dark));
+  --plugin-hint-text: rgb(var(--white-off));
+  --plugin-hint-border: rgb(var(--dark-highlight));
+}
+```
+
+Seerr Integration and Arr Calendar read the same four, so one block themes both hints.
+
 ## Build Manually
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development information.
