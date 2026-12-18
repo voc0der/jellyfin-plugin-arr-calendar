@@ -22,7 +22,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>
     /// What the menu hint says when the administrator has not written anything.
     /// </summary>
-    public const string DefaultHintText = "See what's coming up here";
+    public const string DefaultHintText = "See what's coming up";
 
     /// <summary>
     /// The longest hint the page shows. It sits by the menu button on a phone, so it stays short.

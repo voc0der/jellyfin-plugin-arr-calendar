@@ -659,6 +659,32 @@
     const HINT_ARROW = 30;
     const HINT_MARGIN = 8;
 
+    const HINT_BAR_ARROW = 16;
+    const HINT_BAR_GAP = 4;
+    // Where the arrow sits inside the bubble, from its left edge.
+    const HINT_BAR_INSET = 8;
+    // With less room than this beside a menu button, the hint goes under it instead.
+    const HINT_BAR_MIN = 120;
+
+    // How wide the bubble may be beside a menu button when the next control on its row starts at
+    // `limit`, leaving a gap either side.
+    function hintBarRoom(target, limit) {
+        return Math.floor(limit - (target.left + target.width) - 2 * HINT_BAR_GAP);
+    }
+
+    // Beside a menu button, inside its bar: the bubble starts just after the button, with a short
+    // arrow at its start pointing back at it, all centred on the button, so the hint covers nothing
+    // on the page and whatever it lies over in the bar (a logo) is hidden cleanly.
+    function placeHintInBar(target, bubble) {
+        const middle = target.top + target.height / 2;
+        const bubbleLeft = target.left + target.width + HINT_BAR_GAP;
+        return {
+            side: 'right',
+            arrow: { left: Math.round(bubbleLeft + HINT_BAR_INSET), top: Math.round(middle - HINT_BAR_ARROW / 2) },
+            bubble: { left: Math.round(bubbleLeft), top: Math.round(middle - bubble.height / 2) }
+        };
+    }
+
     // Where the arrow and the bubble go, in viewport pixels. The arrow's tip sits just under the
     // middle of the target, and the bubble at the arrow's tail, on whichever side has room.
     function placeHint(target, bubble, viewport) {
@@ -737,6 +763,8 @@
         hintIsDue: hintIsDue,
         isHomeRoute: isHomeRoute,
         placeHint: placeHint,
+        hintBarRoom: hintBarRoom,
+        placeHintInBar: placeHintInBar,
         seerrHintVerdict: seerrHintVerdict
     };
 
@@ -1104,21 +1132,28 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
   #${PAGE_ID} .acal-legend-group { gap: 0.3em 0.8em; }
 }
 .acal-hint { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; pointer-events: none; animation: acal-hint-in 0.5s ease-out both; }
+.acal-hint[data-mode="bar"] { z-index: 1101; }
 .acal-hint[hidden] { display: none; }
-.acal-hint-arrow { position: absolute; width: 30px; height: 30px; overflow: visible; fill: none; stroke: var(--jf-palette-primary-main, #00a4dc); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; animation: acal-hint-nudge 1.8s ease-in-out infinite; }
-.acal-hint-bubble { position: absolute; display: flex; align-items: center; gap: 0.15em; max-width: 22em; padding: 0.2em 0.2em 0.2em 0.75em; border-radius: 1.2em; font-size: 0.85rem; line-height: 1.3; pointer-events: auto; color: var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7)); background: var(--jf-palette-background-paper, #202020); border: 1px solid var(--jf-palette-divider, rgba(255, 255, 255, 0.12)); box-shadow: 0 0.2em 0.8em rgba(0, 0, 0, 0.35); }
+.acal-hint-arrow { position: absolute; width: 30px; height: 30px; overflow: visible; fill: none; stroke: var(--plugin-hint-accent, var(--jf-palette-primary-main, #00a4dc)); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; animation: acal-hint-nudge 1.8s ease-in-out infinite; }
+.acal-hint[data-mode="bar"] .acal-hint-arrow { z-index: 1; width: 16px; height: 16px; opacity: 1; animation-name: acal-hint-nudge-x; }
+.acal-hint-bubble { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 0.15em; max-width: 22em; padding: 0.2em 0.2em 0.2em 0.75em; border-radius: 1.2em; font-size: 0.85rem; line-height: 1.3; pointer-events: auto; color: var(--plugin-hint-text, var(--jf-palette-text-secondary, rgba(255, 255, 255, 0.7))); background: var(--plugin-hint-background, var(--jf-palette-background-paper, #202020)); border: 1px solid var(--plugin-hint-border, var(--jf-palette-divider, rgba(255, 255, 255, 0.12))); box-shadow: 0 0.2em 0.8em rgba(0, 0, 0, 0.35); }
+.acal-hint[data-mode="bar"] .acal-hint-bubble { font-size: 0.75rem; line-height: 1.2; padding: 0.25em 0.1em 0.25em 30px; border-radius: 1em; box-shadow: none; }
 .acal-hint-text { color: inherit; text-decoration: none; }
+.acal-hint[data-mode="bar"] .acal-hint-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }
 .acal-hint-text:hover, .acal-hint-text:focus { color: var(--jf-palette-text-primary, #fff); }
 .acal-hint-close { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.8em; height: 1.8em; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.acal-hint[data-mode="bar"] .acal-hint-close { width: 1.6em; height: 1.6em; }
 .acal-hint-close:hover, .acal-hint-close:focus { background: var(--jf-palette-action-hover, rgba(255, 255, 255, 0.08)); color: var(--jf-palette-text-primary, #fff); }
 .acal-hint-close .material-icons { font-size: 1.1em; }
-.acal-hint-entry::after { content: ''; flex: none; align-self: center; width: 0.45em; height: 0.45em; margin: 0 0.8em 0 auto; border-radius: 50%; background: var(--jf-palette-primary-main, #00a4dc); animation: acal-hint-pulse 2s ease-in-out infinite; }
+.acal-hint-entry { position: relative; }
+.acal-hint-entry::after { content: ''; position: absolute; top: 50%; right: 1em; width: 0.45em; height: 0.45em; margin-top: -0.225em; border-radius: 50%; background: var(--plugin-hint-accent, var(--jf-palette-primary-main, #00a4dc)); animation: acal-hint-pulse 2s ease-in-out infinite; }
 @keyframes acal-hint-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes acal-hint-nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes acal-hint-nudge-x { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-3px); } }
 @keyframes acal-hint-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   .acal-spinner { animation-duration: 3s; }
-  .acal-hint, .acal-hint-arrow, .acal-hint-entry::after { animation: none; }
+  .acal-hint, .acal-hint-arrow, .acal-hint[data-mode] .acal-hint-arrow, .acal-hint-entry::after { animation: none; }
   .acal-layer, .acal-flyout, #${PAGE_ID} [data-status="airing"] .acal-dot { animation: none; transition: none; }
   .mainDrawer-scrollContainer a[${NAV_ATTR}="drawer-nested"], .MuiDrawer-root li[${NAV_ATTR}="menu-nested"] { transition: none; }
 }
@@ -1625,6 +1660,11 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
     const HINT_EVENT = 'arr-calendar:hint';
     const SEERR_HINT_EVENT = 'seerr-integration:hint';
     const HINT_ID = 'arrCalendarHint';
+    // The arrow under a target curves up to it; the one beside a menu button points straight back.
+    const HINT_ARROWS = {
+        below: { box: '0 0 30 30', path: 'M28 27C17 27 8 20 6 4M1.5 9.5L6 3.5l5 5' },
+        bar: { box: '0 0 16 16', path: 'M15 8H2.5M6.5 3.5L2 8l4.5 4.5' }
+    };
     const hintStatus = { state: 'pending' };
     window.ArrCalendar.hint = hintStatus;
     let hint = null;
@@ -1759,6 +1799,8 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
                 // Jellyfin Web wakes this page.
                 hint.observer = new MutationObserver(queueNav);
                 hint.observer.observe(document.body, { attributes: true, attributeFilter: ['class'], subtree: true });
+                // A header that hides on scroll takes its menu button with it.
+                window.addEventListener('scroll', queueNav, { passive: true });
                 queueNav();
             });
         }).catch(function () {
@@ -1788,6 +1830,7 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
         if (hint && hint.observer) {
             hint.observer.disconnect();
             hint.observer = null;
+            window.removeEventListener('scroll', queueNav);
         }
 
         const element = document.getElementById(HINT_ID);
@@ -1822,11 +1865,28 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
         ];
         for (let i = 0; i < candidates.length; i++) {
             if (isShown(candidates[i])) {
-                return candidates[i];
+                const menu = candidates[i].classList.contains('mainDrawerButton') || !!candidates[i].querySelector('svg[data-testid="MenuIcon"]');
+                return { element: candidates[i], menu: menu };
             }
         }
 
         return null;
+    }
+
+    // Where the bar beside a menu button stops being free: the left edge of the next control on its
+    // row. The bubble may cover the bar's title or logo, never something to press.
+    function barLimit(button, box) {
+        const bar = button.closest('.MuiToolbar-root, .skinHeader') || button.parentNode;
+        let limit = document.documentElement.clientWidth - HINT_MARGIN;
+        bar.querySelectorAll('button, a[href], input, [role="button"]').forEach(function (control) {
+            const other = control.getBoundingClientRect();
+            if (control !== button && !control.contains(button) && isShown(control)
+                && other.left >= box.left + box.width - 1 && other.top < box.top + box.height && other.bottom > box.top) {
+                limit = Math.min(limit, other.left);
+            }
+        });
+
+        return limit;
     }
 
     function isMenuOpen() {
@@ -1869,6 +1929,8 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
         const text = element.querySelector('.acal-hint-text');
         if (text.textContent !== hint.text) {
             text.textContent = hint.text;
+            // In a phone's top bar a long hint is cut to two lines.
+            text.title = hint.text;
         }
 
         return element;
@@ -1916,15 +1978,28 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
         const shown = hintElement();
         shown.hidden = false;
         const bubble = shown.querySelector('.acal-hint-bubble');
-        const box = target.getBoundingClientRect();
-        const place = placeHint(
-            { left: box.left, top: box.top, width: box.width, height: box.height },
-            { width: bubble.offsetWidth, height: bubble.offsetHeight },
-            { width: document.documentElement.clientWidth, height: window.innerHeight });
-        shown.setAttribute('data-side', place.side);
         const arrow = shown.querySelector('.acal-hint-arrow');
-        // Drawn pointing up and to the left; mirrored when the bubble has to go on the left.
-        arrow.firstChild.setAttribute('transform', place.side === 'left' ? 'matrix(-1 0 0 1 30 0)' : '');
+        const rect = target.element.getBoundingClientRect();
+        const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        // Beside a menu button, inside its bar, where it covers nothing on the page; under the
+        // target when that bar has no room, and under a link in the app bar.
+        const room = target.menu ? hintBarRoom(box, barLimit(target.element, box)) : 0;
+        const mode = room >= HINT_BAR_MIN ? 'bar' : 'below';
+        if (shown.getAttribute('data-mode') !== mode) {
+            shown.setAttribute('data-mode', mode);
+            arrow.setAttribute('viewBox', HINT_ARROWS[mode].box);
+            arrow.firstChild.setAttribute('d', HINT_ARROWS[mode].path);
+        }
+
+        bubble.style.maxWidth = mode === 'bar' ? room + 'px' : '';
+        const size = { width: bubble.offsetWidth, height: bubble.offsetHeight };
+        const place = mode === 'bar'
+            ? placeHintInBar(box, size)
+            : placeHint(box, size, { width: document.documentElement.clientWidth, height: window.innerHeight });
+        shown.setAttribute('data-side', place.side);
+        // The curved arrow is drawn pointing up and to the left; mirrored when the bubble has to go
+        // on the left.
+        arrow.firstChild.setAttribute('transform', mode === 'below' && place.side === 'left' ? 'matrix(-1 0 0 1 30 0)' : '');
         arrow.style.left = place.arrow.left + 'px';
         arrow.style.top = place.arrow.top + 'px';
         bubble.style.left = place.bubble.left + 'px';

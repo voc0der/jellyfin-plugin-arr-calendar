@@ -167,21 +167,40 @@ download progress are shown too.
 
 ## Menu hint
 
-An optional hint points users at the Calendar: a small arrow under the menu button with a line of
-text beside it, and a close button. It is off until the administrator switches it on, says
+An optional hint points users at the Calendar: a small arrow by the menu button with a line of text
+beside it, and a close button. It is off until the administrator switches it on, says
 whatever they write there (80 characters at most), and stays off until Sonarr or Radarr is set
 up, since until then the Calendar has nothing to show.
 
 | Layout | The arrow points at |
 | --- | --- |
-| Auto, narrow screen (and the Jellyfin Android app) | the Open Menu button, found by its `MenuIcon`, which does not change with the language |
+| Auto, narrow screen (and the Jellyfin Android app) | the Open Menu button, found by its `MenuIcon`, which does not change with the language; the hint sits beside it in the app bar |
 | Auto, wide screen | the Calendar link, or the Requests link when the Calendar is a menu under it |
-| Desktop, Mobile (Legacy) | `.mainDrawerButton` |
+| Desktop, Mobile (Legacy) | `.mainDrawerButton`; the hint sits beside it in the header |
 | TV | nothing: the menu cannot be reached, so the hint is not shown |
 
 It shows on Home only, where users land. While the menu is open the arrow steps aside and the
 Calendar entry carries a small dot instead, as does Requests when the Calendar is folded under it.
 The arrow nudges gently, and keeps still for anyone who asked their system for less motion.
+
+Beside a menu button the hint sits inside the bar, as one bubble from the button to the next control
+on its row, with a short arrow at its start pointing back at the button. On a phone that is the free
+space in the app bar (the legacy header's logo may be covered, never a control), so the hint covers
+nothing on the page. There, text is set smaller and cut to two lines, so a phone fits about 30
+characters. Under a link, or when a bar has less than 120 pixels free (a 320 pixel phone), it goes
+under the target instead, with a curved arrow.
+
+The hint follows Jellyfin's theme variables. A theme that brings its own palette, such as one set
+in Branding's Custom CSS, can colour it through these, which Seerr Integration's hint reads too:
+
+```css
+:root {
+  --plugin-hint-accent: ...;      /* the arrow and the dot in the menu */
+  --plugin-hint-background: ...;  /* the bubble */
+  --plugin-hint-text: ...;
+  --plugin-hint-border: ...;
+}
+```
 
 The hint is done for a user once they close it, tap it (which opens the Calendar) or open the
 Calendar any other way. That is kept per user, on the server, in their own Jellyfin display
