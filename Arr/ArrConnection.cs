@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace Jellyfin.Plugin.ArrCalendar.Arr;
 
@@ -13,8 +12,10 @@ namespace Jellyfin.Plugin.ArrCalendar.Arr;
 /// refuses redirects, because .NET carries a custom header such as <c>X-Api-Key</c> to whatever
 /// host a redirect names.
 /// </remarks>
-public sealed partial class ArrConnection
+public sealed class ArrConnection
 {
+    private const int MaxApiKeyLength = 256;
+
     private ArrConnection(ArrKind kind, Uri apiRoot, string apiKey)
     {
         Kind = kind;
@@ -64,7 +65,7 @@ public sealed partial class ArrConnection
 
         // A key reaches an HTTP header verbatim, so anything outside visible ASCII could split
         // or corrupt it. Real keys are 32 hexadecimal characters.
-        if (!ApiKeyPattern().IsMatch(key))
+        if (key.Length > MaxApiKeyLength || key.AsSpan().ContainsAnyExceptInRange('!', '~'))
         {
             throw new ArrConfigurationException(kind.DisplayName() + "'s API key must be one line of letters and numbers, as shown under Settings, General.");
         }
@@ -163,7 +164,4 @@ public sealed partial class ArrConnection
 
     /// <inheritdoc />
     public override string ToString() => Kind.DisplayName() + " at " + ApiRoot.GetLeftPart(UriPartial.Authority);
-
-    [GeneratedRegex(@"^[\x21-\x7E]{1,256}$")]
-    private static partial Regex ApiKeyPattern();
 }

@@ -96,6 +96,36 @@ public class PluginTests
         Assert.Equal("rk", config.GetStoredApiKey(ArrKind.Radarr));
     }
 
+    // The settings page makes a key's field inert when the environment supplies that key.
+    [Fact]
+    public void Configuration_SaysWhichKeysTheEnvironmentSupplies()
+    {
+        string[] variables = [ArrSecretSource.SonarrApiKeyVariable, ArrSecretSource.SonarrApiKeyFileVariable, ArrSecretSource.RadarrApiKeyVariable, ArrSecretSource.RadarrApiKeyFileVariable];
+        var previous = variables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+        var config = new PluginConfiguration { RadarrApiKey = "stored" };
+        try
+        {
+            foreach (var name in variables)
+            {
+                Environment.SetEnvironmentVariable(name, null);
+            }
+
+            Assert.False(config.SonarrApiKeyFromEnvironment);
+
+            Environment.SetEnvironmentVariable(ArrSecretSource.SonarrApiKeyVariable, "from-env");
+
+            Assert.True(config.SonarrApiKeyFromEnvironment);
+            Assert.False(config.RadarrApiKeyFromEnvironment);
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
+    }
+
     [Fact]
     public void ServiceRegistrator_SharesOneRegistrarWithTheHostAndBuildsEveryService()
     {
