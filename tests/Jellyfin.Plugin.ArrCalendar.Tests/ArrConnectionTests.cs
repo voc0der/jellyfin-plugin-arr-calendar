@@ -66,6 +66,15 @@ public class ArrConnectionTests
     }
 
     [Fact]
+    public void Create_BoundsTheKeysLength()
+    {
+        var longest = new string('~', 256);
+
+        Assert.Equal(longest, ArrConnection.Create(ArrKind.Sonarr, "http://sonarr:8989", longest).ApiKey);
+        Assert.Throws<ArrConfigurationException>(() => ArrConnection.Create(ArrKind.Sonarr, "http://sonarr:8989", longest + "~"));
+    }
+
+    [Fact]
     public void Create_TrimsTheKey()
     {
         var connection = ArrConnection.Create(ArrKind.Sonarr, "http://sonarr:8989", "  " + Key + "\n");
