@@ -7,27 +7,27 @@ name: Calendar page
 # Sonarr or Radarr reaches the browser. A page that lands in the wrong place, or leaks a server
 # path, builds and passes every unit test, so nothing else here would notice.
 #
-# Only for changes that can affect the page: its script and loader, the endpoints serving them
-# and their data, and the harness itself.
+# Only for changes that can affect the page: its script and loader, any of the plugin's code, and
+# the harness itself.
 
 on:
   pull_request:
     branches: [ main ]
     paths:
+      - '**.cs'
+      - '*.csproj'
       - 'Web/**'
       - 'Browser/**'
-      - 'Api/**'
-      - 'Arr/**'
       - 'Configuration/**'
       - 'tests/e2e/**'
       - '.github/workflows/e2e.yml'
   push:
     branches: [ main ]
     paths:
+      - '**.cs'
+      - '*.csproj'
       - 'Web/**'
       - 'Browser/**'
-      - 'Api/**'
-      - 'Arr/**'
       - 'Configuration/**'
       - 'tests/e2e/**'
       - '.github/workflows/e2e.yml'

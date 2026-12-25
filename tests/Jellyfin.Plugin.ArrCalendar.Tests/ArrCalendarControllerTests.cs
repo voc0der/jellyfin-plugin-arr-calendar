@@ -29,7 +29,7 @@ public class ArrCalendarControllerTests
     private const string EnvironmentKey = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
     private static readonly Guid AliceId = Guid.Parse("4e6ea056-9821-4e7c-940d-2af1806f1f8e");
 
-    private sealed class Rig
+    internal sealed class Rig
     {
         public required ArrCalendarController Controller { get; init; }
 
@@ -48,7 +48,7 @@ public class ArrCalendarControllerTests
         RadarrApiKey = "fedcba9876543210fedcba9876543210"
     };
 
-    private static Rig Create(
+    internal static Rig Create(
         PluginConfiguration? configuration = null,
         PluginStatus status = PluginStatus.Active,
         bool apiKey = false,
@@ -223,6 +223,8 @@ public class ArrCalendarControllerTests
     [InlineData("2026-11-31", "2026-12-30")]
     [InlineData("2026-11-30", "2026-11-01")]
     [InlineData("2026-11-01", "2027-01-02")]
+    [InlineData("0001-01-01", "0001-01-02")]
+    [InlineData("9999-12-29", "9999-12-30")]
     public async Task GetCalendar_RefusesMalformedOrOverlongRanges(string? start, string? end)
     {
         var rig = Create();

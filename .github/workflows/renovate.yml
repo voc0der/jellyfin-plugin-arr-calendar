@@ -15,6 +15,7 @@ on:
       - Build and Release
       - Calendar page
       - CodeQL
+      - Fuzz
       - Lint
     types: [completed]
     branches: ['renovate/**']
