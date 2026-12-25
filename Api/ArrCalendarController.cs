@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net.Mime;
-using System.Text.RegularExpressions;
 using Jellyfin.Plugin.ArrCalendar.Arr;
 using Jellyfin.Plugin.ArrCalendar.Browser;
 using Jellyfin.Plugin.ArrCalendar.Configuration;
@@ -30,7 +29,7 @@ namespace Jellyfin.Plugin.ArrCalendar.Api;
 [ApiController]
 [Authorize]
 [Route("Plugins/ArrCalendar")]
-public partial class ArrCalendarController : ControllerBase
+public class ArrCalendarController : ControllerBase
 {
     /// <summary>
     /// Client files this endpoint serves, keyed by the name in the URL, so a path can never be
@@ -40,6 +39,9 @@ public partial class ArrCalendarController : ControllerBase
     {
         ["arr-calendar.js"] = ("Jellyfin.Plugin.ArrCalendar.Web.arr-calendar.js", "application/javascript; charset=utf-8")
     };
+
+    // The longest name or version repeated from whatever answers a connection test.
+    private const int MaxEchoedLength = 40;
 
     private readonly IPluginManager _pluginManager;
     private readonly BrowserScriptRegistrar _registrar;
@@ -303,7 +305,7 @@ public partial class ArrCalendarController : ControllerBase
 
         if ((kind != "episode" && kind != "movie")
             || tvdbId is <= 0 || tmdbId is <= 0
-            || (imdbId is not null && !ImdbPattern().IsMatch(imdbId))
+            || (imdbId is not null && !ProviderIds.IsImdbId(imdbId))
             || season is < 0 or > 100000 || episode is < 0 or > 100000)
         {
             return Error(StatusCodes.Status400BadRequest, "InvalidLookup", "The lookup ids are malformed.");
@@ -480,13 +482,13 @@ public partial class ArrCalendarController : ControllerBase
                 return new TestConnectionResponse
                 {
                     Ok = false,
-                    Message = appName is not null && AppNamePattern().IsMatch(appName)
+                    Message = IsPlainAppName(appName)
                         ? "That address is " + appName + ", not " + name + "."
                         : "That address answered, but not as " + name + "."
                 };
             }
 
-            var cleanVersion = version is not null && VersionPattern().IsMatch(version) ? version : null;
+            var cleanVersion = IsPlainVersion(version) ? version : null;
             return new TestConnectionResponse
             {
                 Ok = true,
@@ -575,12 +577,15 @@ public partial class ArrCalendarController : ControllerBase
         return StatusCode(statusCode, new ErrorResponse(statusCode, error, message));
     }
 
-    [GeneratedRegex(@"^tt\d{1,10}$")]
-    private static partial Regex ImdbPattern();
+    // A letter, then letters, digits and spaces.
+    private static bool IsPlainAppName(string? value)
+        => value is { Length: >= 1 and <= MaxEchoedLength }
+            && char.IsAsciiLetter(value[0])
+            && value.All(character => char.IsAsciiLetterOrDigit(character) || character == ' ');
 
-    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9 ]{0,39}$")]
-    private static partial Regex AppNamePattern();
-
-    [GeneratedRegex(@"^[0-9][0-9A-Za-z.\-]{0,39}$")]
-    private static partial Regex VersionPattern();
+    // A digit, then letters, digits, dots and hyphens.
+    private static bool IsPlainVersion(string? value)
+        => value is { Length: >= 1 and <= MaxEchoedLength }
+            && char.IsAsciiDigit(value[0])
+            && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-');
 }
