@@ -45,11 +45,27 @@ handling is exercised. It needs nothing but Node.
 `tests/e2e` drives the page in a real Jellyfin with JavaScript Injector and Seerr Integration,
 next to a stand-in Sonarr and Radarr. It is the only test of where navigation lands, with and
 without Seerr Integration, of the page inside Jellyfin Web, and of what reaches the browser. Run it
-after any change under `Web/`, `Browser/`, `Api/`, `Arr/` or `Configuration/`; see
-[tests/e2e/README.md](tests/e2e/README.md). CI runs it for those paths too.
+after any change to the plugin's code or its page; see
+[tests/e2e/README.md](tests/e2e/README.md). CI runs it for those changes too.
 
 The rules in [docs/DESIGN.md](docs/DESIGN.md#what-never-reaches-a-browser) are requirements. A
 change that breaks one of them is a bug even if every test passes.
+
+## Fuzzing
+
+The fuzz tests feed the signed artwork addresses, the page script's address, the calendar's range,
+the URLs that API keys are sent to and the log sanitizer thousands of hostile variations, each
+checked against the rules in `docs/DESIGN.md`. A plain `dotnet test` runs 64 inputs per test; the
+**Fuzz** workflow runs 2,000, and 10,000 weekly. To run or replay a campaign:
+
+```bash
+FUZZ_SEED=7331 FUZZ_ITERATIONS=2000 dotnet test tests/Jellyfin.Plugin.ArrCalendar.Tests \
+  --configuration Release --filter 'Category=Fuzz'
+```
+
+A failure writes the input, seed and iteration to `artifacts/fuzz/<target>.json` (or
+`FUZZ_ARTIFACTS`), and the workflow keeps them as an artifact. Fix the check, then add the input as
+a unit test beside the others it belongs with.
 
 ## Coverage
 
