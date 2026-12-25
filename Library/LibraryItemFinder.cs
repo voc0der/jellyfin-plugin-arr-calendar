@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.ArrCalendar.Models;
@@ -20,6 +21,16 @@ public sealed record ProviderIds(int? TvdbId, int? TmdbId, string? ImdbId)
     /// Gets a value indicating whether there is anything to look up by.
     /// </summary>
     public bool IsEmpty => TvdbId is null && TmdbId is null && ImdbId is null;
+
+    /// <summary>
+    /// Whether a value is an IMDb title id: <c>tt</c> and one to ten digits.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns><c>true</c> if it is.</returns>
+    internal static bool IsImdbId([NotNullWhen(true)] string? value)
+        => value is { Length: >= 3 and <= 12 }
+            && value.StartsWith("tt", StringComparison.Ordinal)
+            && value.Skip(2).All(char.IsAsciiDigit);
 
     /// <summary>
     /// Gets the ids in the shape <see cref="InternalItemsQuery.HasAnyProviderIds"/> takes.

@@ -324,6 +324,8 @@ public class ArrCalendarControllerTests
     [InlineData("movie", null, null, "ttx1234", null, null)]
     [InlineData("movie", null, null, "tt12345678901", null, null)]
     [InlineData("movie", null, null, "tt12345a", null, null)]
+    [InlineData("movie", null, null, "tt12345\n", null, null)]
+    [InlineData("movie", null, null, "tt\u0661\u0662\u0663", null, null)]
     public async Task GetLibraryItem_RefusesMalformedLookups(string? kind, int? tvdb, int? tmdb, string? imdb, int? season, int? episode)
     {
         Assert.Equal("InvalidLookup", Error(await Create().Controller.GetLibraryItem(kind, tvdb, tmdb, imdb, season, episode), 400).Error);
@@ -578,6 +580,7 @@ public class ArrCalendarControllerTests
     [InlineData("")]
     [InlineData("1Lidarr")]
     [InlineData("Lidarr-Next")]
+    [InlineData("Lidarr\n")]
     [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
     public async Task TestConnection_DoesNotEchoAnAppNameThatIsNotAPlainName(string appName)
     {
@@ -594,6 +597,7 @@ public class ArrCalendarControllerTests
     [InlineData("v4.0.1")]
     [InlineData("4.0 beta")]
     [InlineData("4.0.1<b>")]
+    [InlineData("4.0.1\n")]
     [InlineData("1234567890123456789012345678901234567890123")]
     public async Task TestConnection_LeavesOutAVersionThatIsNotAPlainVersion(string version)
     {

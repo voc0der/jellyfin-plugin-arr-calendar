@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using Jellyfin.Plugin.ArrCalendar.Library;
 using Jellyfin.Plugin.ArrCalendar.Models;
 using Jellyfin.Plugin.ArrCalendar.Posters;
 
@@ -15,7 +15,7 @@ namespace Jellyfin.Plugin.ArrCalendar.Arr;
 /// and tags in the same objects. Pure, so it is tested against answers recorded from real
 /// instances.
 /// </remarks>
-internal static partial class CalendarMapper
+internal static class CalendarMapper
 {
     internal const int MaxOverviewLength = 1200;
     private const int MaxTextLength = 300;
@@ -351,8 +351,5 @@ internal static partial class CalendarMapper
         return genres.Length == 0 ? null : genres;
     }
 
-    private static string? Imdb(string? value) => value is not null && ImdbPattern().IsMatch(value) ? value : null;
-
-    [GeneratedRegex(@"^tt\d{1,10}$")]
-    private static partial Regex ImdbPattern();
+    private static string? Imdb(string? value) => ProviderIds.IsImdbId(value) ? value : null;
 }
