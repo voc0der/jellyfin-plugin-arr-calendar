@@ -157,7 +157,9 @@ public class ArrCalendarController : ControllerBase
         }
 
         if (!TryParseDay(start, out var from) || !TryParseDay(end, out var to)
-            || to < from || to.DayNumber - from.DayNumber + 1 > CalendarService.MaxRangeDays)
+            || to < from || to.DayNumber - from.DayNumber + 1 > CalendarService.MaxRangeDays
+            // The services are asked for a day before and two after, and there are none past these.
+            || from == DateOnly.MinValue || to > DateOnly.MaxValue.AddDays(-2))
         {
             return Error(StatusCodes.Status400BadRequest, "InvalidRange", "Ask for a range of up to " + CalendarService.MaxRangeDays.ToString(CultureInfo.InvariantCulture) + " days, as yyyy-MM-dd.");
         }
