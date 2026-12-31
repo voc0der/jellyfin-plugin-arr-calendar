@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/voc0der/jellyfin-plugin-arr-calendar/main/icon.png",
     "versions": [
       {
+        "version": "1.0.0.10",
+        "changelog": "## What's Changed\n\n- feat(security): serve the page and its artwork to signed-in users only (#24) (8d4efff)\n- chore(license): change from MIT to GPL-3.0 [skip ci] (e9fbc3a)\n- chore(release): update the plugin catalogue for 1.0.0.9 (0b4faec)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-arr-calendar/compare/1.0.0.9...1.0.0.10\n",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/voc0der/jellyfin-plugin-arr-calendar/releases/download/1.0.0.10/Arr_Calendar_1.0.0.10.zip",
+        "checksum": "804ecfda7b7d70f85363d216b476c990",
+        "timestamp": "2026-12-31T14:12:16Z"
+      },
+      {
         "version": "1.0.0.9",
         "changelog": "## What's Changed\n\n- fix(security): close two gaps found by fuzzing, and fuzz in CI (#23) (06c5dfd)\n- fix(validation): refuse ids, names and versions that end in a newline, and hold coverage at 100% (#22) (be9656a)\n- test(coverage): cover the keys the environment supplies, and hold 99.5% (#21) (c8ba575)\n- chore(release): update the plugin catalogue for 1.0.0.8 (fef9bac)\n\n**Full Changelog**: https://github.com/voc0der/jellyfin-plugin-arr-calendar/compare/1.0.0.8...1.0.0.9\n",
         "targetAbi": "12.0.0.0",
