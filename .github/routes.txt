@@ -5,9 +5,9 @@
 # anyone: no sign-in. user: any signed-in user. admin: administrators only.
 
 user    GET      /Plugins/ArrCalendar/Calendar
-anyone  GET      /Plugins/ArrCalendar/Client/{fileName}
+user    GET      /Plugins/ArrCalendar/Client/{fileName}
 user    GET      /Plugins/ArrCalendar/Hint
-anyone  GET      /Plugins/ArrCalendar/Image/{source}/{id}/{type}
+user    GET      /Plugins/ArrCalendar/Image/{source}/{id}/{type}
 user    GET      /Plugins/ArrCalendar/Library
 admin   GET      /Plugins/ArrCalendar/Registration
 admin   POST     /Plugins/ArrCalendar/Test

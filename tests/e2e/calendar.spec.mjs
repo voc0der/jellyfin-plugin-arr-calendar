@@ -383,15 +383,27 @@ test('nothing about Sonarr or Radarr reaches the browser', async ({ page }) => {
     expect(answer.body).not.toContain(SONARR_KEY);
     expect(answer.body).not.toContain(RADARR_KEY);
 
-    // Artwork is served anonymously, but only with the signature the calendar handed out.
-    const src = await column(page, -1).locator('.acal-tile-art.acal-loaded').first()
-        .evaluate(node => node.style.backgroundImage.replace(/^url\("?/, '').replace(/"?\)$/, ''));
-    const image = await fetch(src);
+    // Artwork is served to signed-in users, and only with the signature the calendar handed out.
+    const src = await column(page, -1).locator('.acal-tile-art.acal-loaded').first().getAttribute('data-art');
+    const headers = await page.evaluate(() => {
+        const login = {};
+        window.ApiClient.setRequestHeaders(login);
+        return login;
+    });
+    const image = await fetch(src, { headers });
     expect(image.status).toBe(200);
     expect(image.headers.get('content-type')).toMatch(/^image\//);
-    expect((await fetch(src.replace(/sig=[^&]+/, 'sig=' + 'A'.repeat(22)))).status).toBe(404);
-    expect((await fetch(src.replace(/([?&])sig=[^&]+&?/, '$1'))).status).toBe(404);
-    expect((await fetch(src.replace(/Image\/(sonarr|radarr)\/\d+/, 'Image/$1/99999'))).status).toBe(404);
+    expect(image.headers.get('cache-control')).toMatch(/^private,/);
+    expect((await fetch(src)).status).toBe(401);
+    expect((await fetch(src.replace(/sig=[^&]+/, 'sig=' + 'A'.repeat(22)), { headers })).status).toBe(404);
+    expect((await fetch(src.replace(/([?&])sig=[^&]+&?/, '$1'), { headers })).status).toBe(404);
+    expect((await fetch(src.replace(/Image\/(sonarr|radarr)\/\d+/, 'Image/$1/99999'), { headers })).status).toBe(404);
+
+    // Nothing the page is made of is open to someone who is not signed in.
+    expect(own.some(url => url.includes('/Plugins/ArrCalendar/Client/'))).toBeTruthy();
+    for (const url of new Set(own.map(url => url.replace(/Image\/.*/, 'Image/sonarr/1/poster')))) {
+        expect((await fetch(url)).status, url).toBe(401);
+    }
 
     // Sonarr and Radarr were asked with their own keys, for their API only.
     const log = await arrLog();
