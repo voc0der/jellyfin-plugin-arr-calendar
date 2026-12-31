@@ -134,7 +134,7 @@ public class ArrCalendarControllerTests
         Assert.Equal("application/javascript; charset=utf-8", result.ContentType);
         using var reader = new StreamReader(result.FileStream);
         Assert.Contains("window.ArrCalendar", reader.ReadToEnd(), StringComparison.Ordinal);
-        Assert.Equal("public, max-age=31536000, immutable", rig.Controller.Response.Headers.CacheControl.ToString());
+        Assert.Equal("private, max-age=31536000, immutable", rig.Controller.Response.Headers.CacheControl.ToString());
         Assert.Equal("nosniff", rig.Controller.Response.Headers.XContentTypeOptions.ToString());
     }
 
@@ -253,7 +253,7 @@ public class ArrCalendarControllerTests
         var result = Assert.IsType<FileContentResult>(await rig.Controller.GetImage("sonarr", 2, "poster", null, rig.Signer.Sign(ArrKind.Sonarr, 2), CancellationToken.None));
 
         Assert.Equal("image/jpeg", result.ContentType);
-        Assert.Equal("public, max-age=86400", rig.Controller.Response.Headers.CacheControl.ToString());
+        Assert.Equal("private, max-age=86400", rig.Controller.Response.Headers.CacheControl.ToString());
         Assert.Contains(rig.Client.Calls, call => call.Path == "mediacover/2/poster-250.jpg");
     }
 

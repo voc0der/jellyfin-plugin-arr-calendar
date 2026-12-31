@@ -20,7 +20,7 @@ const SOURCE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../..
 
 function load() {
     const window = { __arrCalendarNoInit: true };
-    const document = { currentScript: { src: 'http://jf/Plugins/ArrCalendar/Client/arr-calendar.js?v=1.0.0.9' } };
+    const document = { currentScript: { getAttribute: name => (name === 'data-version' ? '1.0.0.9' : null) } };
     vm.runInNewContext(SOURCE, { window, document, URLSearchParams, Intl, console });
     return window.ArrCalendar;
 }
@@ -59,7 +59,7 @@ test('the process really runs in New York time', () => {
     assert.equal(new Date('2026-11-01T03:30:00Z').getHours(), 23);
 });
 
-test('reads its own version from the script URL', () => {
+test('reads its own version from the loader', () => {
     assert.equal(version, '1.0.0.9');
 });
 
@@ -406,6 +406,56 @@ test('the client treats 204 as nothing and reports errors in either casing', asy
 
     const offline = model.createApi(async () => { throw new TypeError('Failed to fetch'); }, () => fakeClient());
     await assert.rejects(offline.get('Calendar'), error => error.status === 0);
+});
+
+// --- Artwork ------------------------------------------------------------------------
+
+function artworkWith(responder) {
+    const calls = [];
+    const revoked = [];
+    let made = 0;
+    const artwork = model.createArtwork(async (url, init) => {
+        calls.push({ url, init });
+        return responder(url);
+    }, () => fakeClient(), { createObjectURL: () => `blob:${++made}`, revokeObjectURL: url => revoked.push(url) });
+    return { artwork, calls, revoked };
+}
+
+const picture = () => ({ ok: true, status: 200, blob: async () => ({}) });
+
+test('artwork is asked for with the user\'s login, once per address', async () => {
+    const { artwork, calls } = artworkWith(picture);
+
+    assert.equal(await artwork.load('http://jf/a'), 'blob:1');
+    assert.equal(await artwork.load('http://jf/a'), 'blob:1');
+    assert.equal(await artwork.load('http://jf/b'), 'blob:2');
+
+    assert.deepEqual(calls.map(call => call.url), ['http://jf/a', 'http://jf/b']);
+    assert.deepEqual(plain(calls[0].init.headers), { Accept: 'image/*', Authorization: 'MediaBrowser Client="Jellyfin Web", Token="user-token"' });
+});
+
+test('artwork that is refused is not remembered', async () => {
+    let answer = () => ({ ok: false, status: 503 });
+    const { artwork } = artworkWith(() => answer());
+    await assert.rejects(artwork.load('http://jf/a'), error => error.status === 503);
+
+    answer = picture;
+    assert.equal(await artwork.load('http://jf/a'), 'blob:1');
+});
+
+test('pictures that left the page are freed once there are many', async () => {
+    const { artwork, calls, revoked } = artworkWith(picture);
+    await Promise.all(['http://jf/a', 'http://jf/b', 'http://jf/c'].map(url => artwork.load(url)));
+
+    artwork.release(3, () => assert.fail('nothing to free yet'));
+    artwork.release(2, () => new Set(['http://jf/b']));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(revoked, ['blob:1', 'blob:3']);
+
+    await artwork.load('http://jf/b');
+    assert.equal(calls.length, 3);
+    await artwork.load('http://jf/a');
+    assert.equal(calls.length, 4);
 });
 
 test('describeError explains every way the page can be blocked', () => {

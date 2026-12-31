@@ -88,24 +88,28 @@ Posters and fanart come from each service's own pre-rendered covers
 (`/api/v3/mediacover/{id}/poster-250.jpg` and friends): about 20 KB, against hundreds of kilobytes
 for the TVDB and TMDB originals, and never requested from a third party by the browser.
 
-Browsers load artwork with `img` and CSS, which cannot carry Jellyfin's authorization header, so
-the image endpoint cannot ask who is calling. The services' ids are small sequential numbers,
-though, and an open endpoint keyed by them would let anyone walk the library. Each artwork path
-the calendar hands out therefore carries an HMAC of the service and id, under a key that is new at
-every start and never leaves the process. A URL without a valid signature is a 404, decided before
-the configuration or the network is touched. Only cache misses reach the services, and those are
-capped at 600 a minute process-wide.
+Artwork needs a Jellyfin login, like everything else the plugin serves. Browsers load `img` and CSS
+pictures without Jellyfin's authorization header, so the page fetches each one with it and shows the
+result from memory, asking once per address. Pictures that are no longer on the page are freed once
+there are more than 200.
+
+The services' ids are small sequential numbers, and an endpoint keyed by them alone would let any
+user walk both libraries. Each artwork path the calendar hands out therefore carries an HMAC of the
+service and id, under a key that is new at every start and never leaves the process. A URL without a
+valid signature is a 404, decided before the configuration or the network is touched. Only cache
+misses reach the services, and those are capped at 600 a minute process-wide.
 
 ## Getting the page into Jellyfin Web
 
 Exactly as Seerr Integration does it, for the same reasons (see its `docs/DESIGN.md`). A plugin
 cannot add a user-facing page to Jellyfin Web by itself, so a small ES5 loader is registered with
 [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) as a script that
-requires authentication. It adds one script tag for
-`Plugins/ArrCalendar/Client/arr-calendar.js?v=<plugin version>`, built with `ApiClient.getUrl` so
-a base URL is honoured. The URL carries the version, so it is cached for good and changes with each
-release. The loader is unregistered when the Calendar is switched off and when the plugin is
-uninstalled.
+requires authentication. It asks for
+`Plugins/ArrCalendar/Client/arr-calendar.js?v=<plugin version>` with the user's login and runs it. A
+script tag cannot carry the login, and an open script would tell anyone that the plugin is installed.
+The URL is built with `ApiClient.getUrl`, so a base URL is honoured, and carries the version, so the
+browser caches it for good and it changes with each release. The loader is unregistered when the
+Calendar is switched off and when the plugin is uninstalled.
 
 ## Navigation
 

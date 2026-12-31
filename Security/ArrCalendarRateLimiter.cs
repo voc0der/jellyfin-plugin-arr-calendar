@@ -21,7 +21,7 @@ public sealed class ArrCalendarRateLimiter : IDisposable
 
     /// <summary>
     /// Artwork fetches from Sonarr and Radarr per minute, process-wide. Only cache misses count,
-    /// and the endpoint is anonymous, so the bound is on the upstream work, not on callers.
+    /// so the bound is on the upstream work, not on callers.
     /// </summary>
     public const int DefaultImageFetchPermitLimit = 600;
 

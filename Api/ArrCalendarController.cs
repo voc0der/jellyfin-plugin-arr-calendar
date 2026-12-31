@@ -94,7 +94,8 @@ public class ArrCalendarController : ControllerBase
     private static PluginConfiguration Configuration => ArrCalendarPlugin.Instance?.Configuration ?? new PluginConfiguration();
 
     /// <summary>
-    /// Gets a file of the Calendar page.
+    /// Gets a file of the Calendar page. Signed-in users only, so that nobody else can tell that the
+    /// plugin is installed.
     /// </summary>
     /// <param name="fileName">The file name.</param>
     /// <param name="v">The plugin version the loader asked for; a match is cached for good.</param>
@@ -102,9 +103,6 @@ public class ArrCalendarController : ControllerBase
     /// <response code="404">The plugin is not active, or no such file exists.</response>
     /// <returns>The file contents.</returns>
     [HttpGet("Client/{fileName}")]
-    // Loaded with a script tag, which cannot carry Jellyfin's authorization header. The file is
-    // the same public code for everyone and holds nothing about any user or server.
-    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public ActionResult GetClientFile([FromRoute] string fileName, [FromQuery] string? v)
@@ -119,7 +117,7 @@ public class ArrCalendarController : ControllerBase
         // The loader asks for its own version, so a matching URL never changes content. Any
         // other URL is revalidated, so a stale loader still gets the current page.
         Response.Headers.CacheControl = string.Equals(v, BrowserScriptRegistrar.GetVersion(), StringComparison.Ordinal)
-            ? "public, max-age=31536000, immutable"
+            ? "private, max-age=31536000, immutable"
             : "no-cache";
         Response.Headers.XContentTypeOptions = "nosniff";
         return File(stream, file.ContentType);
@@ -190,9 +188,6 @@ public class ArrCalendarController : ControllerBase
     /// <response code="503">Too many artwork fetches; retry later.</response>
     /// <returns>The image.</returns>
     [HttpGet("Image/{source}/{id}/{type}")]
-    // Loaded by img elements and CSS, which cannot carry Jellyfin's authorization header. The
-    // signature stands in for it: see ImageSigner.
-    [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
@@ -229,7 +224,7 @@ public class ArrCalendarController : ControllerBase
                 return NotFound();
             }
 
-            Response.Headers.CacheControl = "public, max-age=86400";
+            Response.Headers.CacheControl = "private, max-age=86400";
             Response.Headers.XContentTypeOptions = "nosniff";
             return File(image.Bytes, image.ContentType);
         }

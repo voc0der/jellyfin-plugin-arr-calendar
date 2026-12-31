@@ -34,6 +34,8 @@
     const MAX_PILLS = 4;
     const CACHE_TTL_MS = 60 * 1000;
     const REFRESH_MS = 60 * 1000;
+    // Pictures kept in memory, about 20 KB each. More only while more are on the page.
+    const ARTWORK_LIMIT = 200;
     const SEERR_GRACE_MS = 4000;
     const COMPACT_QUERY = '(max-width: 50em)';
     // A phone on its side is wider than the compact layout, but short, with a touch screen.
@@ -45,8 +47,7 @@
 
     function readVersion() {
         const script = document.currentScript;
-        const match = script && /[?&]v=([^&#]+)/.exec(script.src || '');
-        return match ? decodeURIComponent(match[1]) : 'dev';
+        return (script && script.getAttribute('data-version')) || 'dev';
     }
 
     // ---------------------------------------------------------------------------------
@@ -540,24 +541,63 @@
     ApiError.prototype = Object.create(Error.prototype);
     ApiError.prototype.constructor = ApiError;
 
-    function createApi(fetchImpl, getClient) {
-        // The user's own Jellyfin authorization, exactly as Jellyfin Web sends it. Plain fetch
-        // rather than ApiClient.ajax, so a refusal never reaches Jellyfin Web's own failure
-        // handling.
-        function headers() {
-            const result = { Accept: 'application/json' };
-            const client = getClient();
-            if (client && typeof client.setRequestHeaders === 'function') {
-                client.setRequestHeaders(result);
-            }
-
-            if (!result.Authorization && client && typeof client.accessToken === 'function' && client.accessToken()) {
-                result.Authorization = 'MediaBrowser Token="' + client.accessToken() + '"';
-            }
-
-            return result;
+    // The user's own Jellyfin authorization, exactly as Jellyfin Web sends it. For plain fetch
+    // rather than ApiClient.ajax, so a refusal never reaches Jellyfin Web's own failure handling.
+    function loginHeaders(client, accept) {
+        const headers = { Accept: accept };
+        if (client && typeof client.setRequestHeaders === 'function') {
+            client.setRequestHeaders(headers);
         }
 
+        if (!headers.Authorization && client && typeof client.accessToken === 'function' && client.accessToken()) {
+            headers.Authorization = 'MediaBrowser Token="' + client.accessToken() + '"';
+        }
+
+        return headers;
+    }
+
+    // Artwork needs the login too, which img elements and CSS cannot send. So each picture is
+    // fetched with it and handed out as an object URL, once per address: redrawing the calendar
+    // shows the same pictures again without asking.
+    function createArtwork(fetchImpl, getClient, urls) {
+        const pictures = new Map();
+
+        function load(src) {
+            let picture = pictures.get(src);
+            if (!picture) {
+                picture = fetchImpl(src, { method: 'GET', headers: loginHeaders(getClient(), 'image/*') }).then(function (response) {
+                    if (!response.ok) {
+                        throw new ApiError(response.status, '', '');
+                    }
+
+                    return response.blob();
+                }).then(function (blob) { return urls.createObjectURL(blob); });
+                pictures.set(src, picture);
+                picture.catch(function () { pictures.delete(src); });
+            }
+
+            return picture;
+        }
+
+        // Frees the pictures that are no longer on the page, once there are more than `limit`.
+        function release(limit, inUse) {
+            if (pictures.size <= limit) {
+                return;
+            }
+
+            const kept = inUse();
+            pictures.forEach(function (picture, src) {
+                if (!kept.has(src)) {
+                    pictures.delete(src);
+                    picture.then(function (url) { urls.revokeObjectURL(url); }, function () { });
+                }
+            });
+        }
+
+        return { load: load, release: release };
+    }
+
+    function createApi(fetchImpl, getClient) {
         function get(path, query) {
             const client = getClient();
             if (!client || typeof client.getUrl !== 'function') {
@@ -566,7 +606,7 @@
 
             return fetchImpl(client.getUrl(API_PATH + path, query), {
                 method: 'GET',
-                headers: headers(),
+                headers: loginHeaders(client, 'application/json'),
                 cache: 'no-store'
             }).then(function (response) {
                 if (response.status === 204) {
@@ -758,6 +798,7 @@
         seerrRoute: seerrRoute,
         escapeHtml: escapeHtml,
         createApi: createApi,
+        createArtwork: createArtwork,
         describeError: describeError,
         ApiError: ApiError,
         hintIsDue: hintIsDue,
@@ -1690,15 +1731,7 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
         }
 
         const hasBody = body !== undefined;
-        const headers = { Accept: 'application/json' };
-        if (typeof client.setRequestHeaders === 'function') {
-            client.setRequestHeaders(headers);
-        }
-
-        if (!headers.Authorization && typeof client.accessToken === 'function' && client.accessToken()) {
-            headers.Authorization = 'MediaBrowser Token="' + client.accessToken() + '"';
-        }
-
+        const headers = loginHeaders(client, 'application/json');
         if (hasBody) {
             headers['Content-Type'] = 'application/json';
         }
@@ -2520,6 +2553,7 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
             + '<div class="acal-agenda">' + agendaDayHtml(selectedDay, days.get(view.selected) || [], now, true) + '</div>';
     }
 
+    const artwork = createArtwork(function (url, init) { return window.fetch(url, init); }, function () { return window.ApiClient; }, window.URL);
     let lazyObserver = null;
     function loadImages(root) {
         const pending = root.querySelectorAll('[data-src]');
@@ -2551,20 +2585,28 @@ html.arr-calendar-nested-menu .MuiDrawer-root li[${SEERR_NAV_ATTR}="menu"]:hover
             return;
         }
 
-        const image = new Image();
-        image.onload = function () {
-            element.style.backgroundImage = 'url("' + src.replace(/["\\\n\r]/g, '') + '")';
-            element.classList.add('acal-loaded');
-        };
-        image.onerror = function () {
+        function missing() {
             const fallback = element.getAttribute('data-fallback');
             element.removeAttribute('data-fallback');
             if (fallback) {
                 element.setAttribute('data-src', fallback);
                 showImage(element);
             }
-        };
-        image.src = src;
+        }
+
+        element.setAttribute('data-art', src);
+        artwork.load(src).then(function (url) {
+            const image = new Image();
+            image.onload = function () {
+                element.style.backgroundImage = 'url("' + url + '")';
+                element.classList.add('acal-loaded');
+            };
+            image.onerror = missing;
+            image.src = url;
+        }, missing);
+        artwork.release(ARTWORK_LIMIT, function () {
+            return new Set(Array.from(document.querySelectorAll('[data-art]'), function (shown) { return shown.getAttribute('data-art'); }));
+        });
     }
 
     let toastTimer = 0;

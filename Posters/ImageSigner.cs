@@ -5,15 +5,13 @@ using Jellyfin.Plugin.ArrCalendar.Arr;
 namespace Jellyfin.Plugin.ArrCalendar.Posters;
 
 /// <summary>
-/// Signs artwork URLs, so the image endpoint can stay anonymous without being enumerable.
+/// Signs artwork URLs, so a signed-in user can load only the artwork a calendar showed them.
 /// </summary>
 /// <remarks>
-/// Browsers load artwork with <c>img</c> elements and CSS, which cannot carry Jellyfin's
-/// authorization header, so the image endpoint cannot ask who is calling. Sonarr's and Radarr's
-/// ids are small sequential numbers, though, and an open endpoint keyed by them would let anyone
-/// walk the whole library. Each URL the calendar hands out therefore carries an HMAC of the
-/// service and id under a key that never leaves this process: only someone who was shown the
-/// entry on a calendar can load its picture.
+/// Sonarr's and Radarr's ids are small sequential numbers, so an endpoint keyed by them alone
+/// would let any user walk both libraries. Each URL the calendar hands out therefore carries an
+/// HMAC of the service and id under a key that never leaves this process: only someone who was
+/// shown the entry on a calendar can load its picture.
 /// <para>
 /// The key is new at every start, so URLs from before a restart stop working; the page asks for
 /// fresh ones whenever it loads a range.

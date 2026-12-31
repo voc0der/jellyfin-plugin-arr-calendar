@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jellyfin.Plugin.ArrCalendar.Tests;
 
 /// <summary>
-/// Mutation fuzzing of what stands between a stranger and Sonarr and Radarr: artwork and the page
-/// script are served without a login, and behind them the plugin holds both API keys.
+/// Mutation fuzzing of what stands between a caller and Sonarr and Radarr: behind artwork and the
+/// page script, the plugin holds both API keys.
 /// </summary>
 /// <remarks>
 /// The unit tests check one example of each attack. A check that refuses those and accepts a
